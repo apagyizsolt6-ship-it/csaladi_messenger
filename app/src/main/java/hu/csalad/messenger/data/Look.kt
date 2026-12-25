@@ -15,7 +15,7 @@ enum class DarkMode(val label: String) {
 }
 
 enum class Wallpaper(val label: String) {
-    NONE("Sima"), TINT("Színes"), GRADIENT("Átmenet"), PHOTO("Saját kép")
+    NONE("Sima"), TINT("Színes"), GRADIENT("Átmenet"), PARTNER("Profilkép"), PHOTO("Saját kép")
 }
 
 /** A kinézet beállításai; csak ezen a telefonon érvényesek. */

@@ -341,7 +341,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             }
             val lastOwn = messages.firstOrNull { it.sender == me && it.kind != Kind.DELETED }?.id
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            ChatBackground()
+            ChatBackground(members.firstOrNull { it.uid == other }?.photo)
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
@@ -793,7 +793,7 @@ private fun authorName(uid: String?, me: String, names: Map<String, String>): St
     if (uid == me) "Te" else names[uid] ?: "Volt tag"
 
 @Composable
-private fun ChatBackground() {
+private fun ChatBackground(partnerPhoto: ByteArray?) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     when (Look.wallpaper) {
@@ -808,6 +808,19 @@ private fun ChatBackground() {
                 )
             )
         )
+        Wallpaper.PARTNER -> {
+            val bitmap = remember(partnerPhoto?.contentHashCode()) { partnerPhoto?.let(Images::fromBytes) }
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // Halvány fátyol, hogy az üzenetek olvashatók maradjanak
+                Box(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.45f)))
+            }
+        }
         Wallpaper.PHOTO -> {
             LaunchedEffect(Unit) { runCatching { Look.loadPhoto(context) } }
             Look.photo?.let {

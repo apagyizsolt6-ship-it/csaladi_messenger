@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +28,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.CallEnd
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
@@ -40,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -48,6 +50,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -55,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import hu.csalad.messenger.MainActivity
+import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.directChatId
 import hu.csalad.messenger.data.durationLabel
@@ -236,12 +242,31 @@ private fun CallActivity.CallScreen(
         Phase.CONNECTED -> durationLabel(now - session.connectedAt)
         Phase.FINISHED -> session.message
     }
+    // A hívott vagy hívó fél profilképe
+    val membersFlow = remember { Repo.membersFlow() }
+    val members by membersFlow.collectAsState(emptyList())
+    val photo = members.firstOrNull { it.uid == session.peer }?.photo
+    val picture = remember(photo?.contentHashCode()) { photo?.let(Images::fromBytes)?.asImageBitmap() }
     val remote = session.remoteVideo
     val local = session.localVideo
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF101614))) {
         if (remote != null) {
             Video(session, remote, Modifier.fillMaxSize(), isOverlay = false, isMirrored = false)
+        } else if (picture != null) {
+            Image(
+                bitmap = picture,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color(0x99000000), Color(0x55000000), Color(0xE6000000))
+                    )
+                )
+            )
         }
         Column(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
@@ -249,7 +274,7 @@ private fun CallActivity.CallScreen(
         ) {
             if (remote == null) {
                 Box(modifier = Modifier.padding(top = 64.dp, bottom = 20.dp)) {
-                    Avatar(name, memberColor(session.peer), 112.dp)
+                    Avatar(name, memberColor(session.peer), 168.dp, photo)
                 }
             }
             Text(name, color = Color.White, fontSize = 28.sp)
@@ -265,40 +290,64 @@ private fun CallActivity.CallScreen(
             }
             when (session.phase) {
                 Phase.INCOMING -> Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    RoundButton(Icons.Outlined.CallEnd, "Elutasítás", Color(0xFFD32F2F)) { session.hangUp() }
-                    RoundButton(Icons.Outlined.Call, "Fogadás", Color(0xFF2E7D32), onAccept)
+                    PhoneButton(Icons.Filled.CallEnd, "Elutasítás", HANG_UP) { session.hangUp() }
+                    PhoneButton(Icons.Filled.Call, "Fogadás", ANSWER, onAccept)
                 }
                 Phase.FINISHED -> Unit
-                else -> Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                else -> Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(28.dp)
                 ) {
-                    val off = Color(0x66FFFFFF)
-                    val on = Color(0x26FFFFFF)
-                    RoundButton(
-                        if (session.isMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-                        "Némítás", if (session.isMuted) off else on
-                    ) { session.toggleMute() }
-                    RoundButton(
-                        Icons.AutoMirrored.Outlined.VolumeUp,
-                        "Kihangosítás", if (session.isSpeaker) off else on
-                    ) { session.toggleSpeaker() }
-                    if (session.isVideo) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        val off = Color(0x66FFFFFF)
+                        val on = Color(0x33FFFFFF)
                         RoundButton(
-                            if (session.isCameraOn) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff,
-                            "Kamera", if (session.isCameraOn) on else off
-                        ) { session.toggleCamera() }
-                        RoundButton(Icons.Outlined.Cameraswitch, "Kameraváltás", on) {
-                            session.switchCamera()
+                            if (session.isMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                            "Némítás", if (session.isMuted) off else on
+                        ) { session.toggleMute() }
+                        RoundButton(
+                            Icons.AutoMirrored.Outlined.VolumeUp,
+                            "Kihangosítás", if (session.isSpeaker) off else on
+                        ) { session.toggleSpeaker() }
+                        if (session.isVideo) {
+                            RoundButton(
+                                if (session.isCameraOn) Icons.Outlined.Videocam
+                                else Icons.Outlined.VideocamOff,
+                                "Kamera", if (session.isCameraOn) on else off
+                            ) { session.toggleCamera() }
+                            RoundButton(Icons.Outlined.Cameraswitch, "Kameraváltás", on) {
+                                session.switchCamera()
+                            }
                         }
                     }
-                    RoundButton(Icons.Outlined.CallEnd, "Letétel", Color(0xFFD32F2F)) { session.hangUp() }
+                    PhoneButton(Icons.Filled.CallEnd, "Letétel", HANG_UP) { session.hangUp() }
                 }
             }
         }
+    }
+}
+
+private val ANSWER = Color(0xFF22A447)
+private val HANG_UP = Color(0xFFE5342B)
+
+/** Nagy zöld vagy piros gomb felirattal, mint a telefonhívásnál. */
+@Composable
+private fun PhoneButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(76.dp).background(color, CircleShape)) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(34.dp))
+        }
+        Text(label, color = Color.White, fontSize = 14.sp)
     }
 }
 

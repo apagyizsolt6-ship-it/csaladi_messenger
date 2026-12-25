@@ -23,6 +23,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LookSettings() {
+    ColorScale()
+    WallpaperPicker()
+}
+
+@Composable
+fun WallpaperPicker() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(
@@ -41,7 +47,6 @@ fun LookSettings() {
         }
     }
 
-    ColorScale()
     Text("Csevegés háttere", style = MaterialTheme.typography.titleMedium)
     ChipRow {
         Wallpaper.entries.forEach { wallpaper ->
@@ -59,6 +64,13 @@ fun LookSettings() {
                 label = { Text(wallpaper.label) }
             )
         }
+    }
+    if (Look.wallpaper == Wallpaper.PARTNER) {
+        Text(
+            "Kettes csevegésben a másik fél profilképe látszik, ha van neki.",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
