@@ -523,10 +523,10 @@ fun MessageActions(
             MenuRow(if (isPinned) "Kitűzés levétele" else "Kitűzés", onPin)
             if (message.sender == me && message.kind == Kind.TEXT) MenuRow("Szerkesztés", onEdit)
             if (message.kind == Kind.TEXT) {
-                MenuRow("Szöveg másolása") {
+                MenuRow("Szöveg másolása", onClick = {
                     clipboard.setText(AnnotatedString(message.text))
                     onDismiss()
-                }
+                })
             }
             if (message.sender == me) MenuRow("Törlés mindenkinél", onDelete, colors.error)
         }
