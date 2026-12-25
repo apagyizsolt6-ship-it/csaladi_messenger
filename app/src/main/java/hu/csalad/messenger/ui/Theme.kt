@@ -183,19 +183,25 @@ private val memberColors = listOf(
 fun memberColor(uid: String): Color = memberColors[Math.floorMod(uid.hashCode(), memberColors.size)]
 
 @Composable
-fun Avatar(name: String, color: Color, size: Dp = 48.dp, photo: ByteArray? = null) {
+fun Avatar(
+    name: String,
+    color: Color,
+    size: Dp = 48.dp,
+    photo: ByteArray? = null,
+    ring: Boolean = true
+) {
     val bitmap = remember(photo?.contentHashCode()) { photo?.let(Images::fromBytes) }
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = name,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).goldRing().clip(CircleShape)
+            modifier = Modifier.size(size).then(if (ring) Modifier.goldRing() else Modifier).clip(CircleShape)
         )
         return
     }
     Box(
-        modifier = Modifier.size(size).goldRing().background(color, CircleShape),
+        modifier = Modifier.size(size).then(if (ring) Modifier.goldRing() else Modifier).background(color, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Text(

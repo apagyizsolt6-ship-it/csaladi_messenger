@@ -41,6 +41,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import hu.csalad.messenger.data.Member
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.CircleShape
@@ -86,7 +89,7 @@ fun MessageBubble(
     chatId: String,
     isMine: Boolean,
     senderName: String?,
-    seenText: String?,
+    readers: List<Member>,
     player: VoicePlayer,
     onLongPress: () -> Unit,
     onOpenImage: () -> Unit,
@@ -97,19 +100,20 @@ fun MessageBubble(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    var showTime by remember { mutableStateOf(false) }
     // A saját buborék a választott színt (vagy átmenetet) kapja, fehér betűvel
     val background: Brush = if (isMine) fillBrush() else SolidColor(colors.surfaceContainer)
     val foreground = if (isMine) onFill() else colors.onSurface
     val muted = if (isMine) onFill().copy(alpha = 0.85f) else colors.onSurfaceVariant
     val shape = RoundedCornerShape(
-        topStart = 22.dp,
-        topEnd = 22.dp,
-        bottomStart = if (isMine) 22.dp else 6.dp,
-        bottomEnd = if (isMine) 6.dp else 22.dp
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        bottomStart = if (isMine) 18.dp else 5.dp,
+        bottomEnd = if (isMine) 5.dp else 18.dp
     )
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
     ) {
         if (senderName != null) {
@@ -123,7 +127,7 @@ fun MessageBubble(
         }
         Column(
             modifier = Modifier
-                .widthIn(max = 300.dp)
+                .widthIn(max = 270.dp)
                 .shadow(if (isMine) 0.dp else 1.dp, shape)
                 .clip(shape)
                 .background(background)
@@ -135,6 +139,7 @@ fun MessageBubble(
                 .combinedClickable(
                     onClick = {
                         when (message.kind) {
+                            Kind.TEXT -> showTime = !showTime
                             Kind.IMAGE -> onOpenImage()
                             Kind.LOCATION -> {
                                 val lat = message.lat
@@ -146,7 +151,7 @@ fun MessageBubble(
                     onLongClick = { if (message.kind != Kind.DELETED) onLongPress() }
                 )
         ) {
-            val inset = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            val inset = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
             if (message.replyTo != null && message.kind != Kind.DELETED) {
                 Column(
                     modifier = Modifier
@@ -177,7 +182,13 @@ fun MessageBubble(
                 }
             }
             when (message.kind) {
-                Kind.TEXT -> Text(message.text, color = foreground, modifier = inset)
+                Kind.TEXT -> Text(
+                    message.text,
+                    color = foreground,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    modifier = inset
+                )
                 Kind.IMAGE -> Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
                     ChatImage(chatId, message.id)
                 }
@@ -198,19 +209,6 @@ fun MessageBubble(
                     modifier = inset
                 )
             }
-            Text(
-                (if (message.isEdited && message.kind == Kind.TEXT) "szerkesztve · " else "") +
-                    timeLabel(message.createdAt) + when {
-                    !isMine -> ""
-                    message.isPending -> " · küldés…"
-                    else -> " ✓"
-                },
-                fontSize = 11.sp,
-                color = muted,
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp)
-            )
         }
         if (message.reactions.isNotEmpty()) {
             Text(
@@ -226,13 +224,32 @@ fun MessageBubble(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
         }
-        if (seenText != null) {
+        // Időpont koppintásra; a küldés és a szerkesztés jelzése mindig látszik
+        val note = listOfNotNull(
+            timeLabel(message.createdAt).takeIf { showTime },
+            "szerkesztve".takeIf { message.isEdited && message.kind == Kind.TEXT },
+            "küldés…".takeIf { isMine && message.isPending }
+        ).joinToString(" · ")
+        if (note.isNotEmpty()) {
             Text(
-                seenText,
-                style = MaterialTheme.typography.labelSmall,
+                note,
+                fontSize = 11.sp,
                 color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 8.dp)
             )
+        }
+        if (readers.isNotEmpty()) {
+            Row(
+                modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                readers.forEach { reader ->
+                    // A kép leírása a név, így a képernyőolvasó is megmondja, ki látta
+                    Box(Modifier.semantics { contentDescription = "Látta: ${reader.name}" }) {
+                        Avatar(reader.name, memberColor(reader.uid), 16.dp, reader.photo, ring = false)
+                    }
+                }
+            }
         }
     }
 }

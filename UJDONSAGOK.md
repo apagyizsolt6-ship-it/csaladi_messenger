@@ -1,1 +1,1 @@
-Prémium „Éjkék és arany” kinézet, új csevegéslista és adatlap; a hívás oldalra húzással vehető fel és tehető le; az átmenetes színek is állíthatók.
+Kisebb, tömörebb buborékok; az idő középen látszik (egy üzenetre koppintva a pontos idő is); a „Látta” helyett profilképek.

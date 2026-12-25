@@ -149,3 +149,22 @@ fun durationLabel(millis: Long): String {
     val seconds = (millis / 1000).coerceAtLeast(0)
     return "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
 }
+
+/** Ennyi szünet után kerül újra időpont a beszélgetés közepére. */
+private const val TIME_GAP_MS = 15 * 60_000L
+
+/** Kell-e középre időpont az üzenet fölé (az [older] az előtte lévő üzenet). */
+fun needsTimeHeader(older: Long?, createdAt: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
+    older == null || createdAt - older >= TIME_GAP_MS || dateOf(older, zone) != dateOf(createdAt, zone)
+
+/**
+ * Melyik üzenet alá kerüljön valakinek a feje: a legújabb alá, amit már látott.
+ * A [messages] a legújabbal kezdődik. Ha az a saját üzenete, nem kell jelölni.
+ */
+fun readHeads(messages: List<Message>, readAt: Map<String, Long>, me: String): Map<String, List<String>> =
+    readAt.filterKeys { it != me }
+        .mapNotNull { (uid, at) ->
+            val seen = messages.firstOrNull { it.createdAt <= at }
+            if (seen == null || seen.sender == uid) null else seen.id to uid
+        }
+        .groupBy({ it.first }, { it.second })

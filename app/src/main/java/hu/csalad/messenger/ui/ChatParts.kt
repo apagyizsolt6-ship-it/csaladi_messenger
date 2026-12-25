@@ -228,10 +228,10 @@ private fun Chip(text: String, isStrong: Boolean = false, enabled: Boolean = tru
     ) {
         Text(
             text,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
         )
     }
 }

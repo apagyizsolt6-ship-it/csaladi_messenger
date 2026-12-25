@@ -99,7 +99,10 @@ import hu.csalad.messenger.data.dateOf
 import hu.csalad.messenger.data.dayLabel
 import hu.csalad.messenger.data.durationLabel
 import hu.csalad.messenger.data.otherMember
-import hu.csalad.messenger.data.seenBy
+import hu.csalad.messenger.data.needsTimeHeader
+import hu.csalad.messenger.data.readHeads
+import java.time.LocalDate
+import androidx.compose.ui.text.font.FontWeight
 import hu.csalad.messenger.service.Notifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -343,7 +346,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     }
                 )
             }
-            val lastOwn = messages.firstOrNull { it.sender == me && it.kind != Kind.DELETED }?.id
+            // Kinek a feje melyik üzenet alatt látszik
+            val heads = readHeads(messages, chat.readAt, me)
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             ChatBackground(members.firstOrNull { it.uid == other }?.photo)
             LazyColumn(
@@ -356,23 +360,25 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     // A lista fordított: a következő elem az eggyel régebbi üzenet
                     val older = messages.getOrNull(index + 1)
                     val day = dateOf(message.createdAt)
-                    val isNewDay = older == null || dateOf(older.createdAt) != day
+                    val hasHeader = needsTimeHeader(older?.createdAt, message.createdAt)
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (isNewDay) {
+                        if (hasHeader) {
+                            val time = timeLabel(message.createdAt)
                             Text(
-                                dayLabel(day),
-                                style = MaterialTheme.typography.labelMedium,
+                                if (day == LocalDate.now()) time else "${dayLabel(day)}, $time",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .align(Alignment.CenterHorizontally)
-                                    .padding(vertical = 12.dp)
+                                    .padding(vertical = 8.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
-                        val seen = seenBy(message.createdAt, chat.readAt, message.sender)
-                            .filter { it in names }
                         val replyId = message.replyTo
                         val quoted = replyId?.let { id ->
                             messages.firstOrNull { it.id == id } ?: quotes[id]
@@ -394,12 +400,10 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                             isMine = message.sender == me,
                             senderName = (names[message.sender] ?: "Volt tag").takeIf {
                                 chatId == FAMILY_CHAT && message.sender != me &&
-                                    (isNewDay || older?.sender != message.sender)
+                                    (hasHeader || older?.sender != message.sender)
                             },
-                            seenText = if (message.id != lastOwn || seen.isEmpty()) null
-                            else if (chatId != FAMILY_CHAT) "Látta"
-                            else if (seen.size >= members.size - 1) "Mindenki látta"
-                            else "Látta: " + seen.joinToString { names[it].orEmpty() },
+                            readers = heads[message.id].orEmpty()
+                                .mapNotNull { uid -> members.firstOrNull { it.uid == uid } },
                             player = player,
                             onLongPress = { selected = message },
                             onOpenImage = { openImage = message },
