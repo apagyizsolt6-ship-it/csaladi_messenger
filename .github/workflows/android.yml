@@ -1,0 +1,153 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Minden újabb feltöltés leállítja az előző ellenőrzést, így csak az utolsóból lesz kiadás
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Unit tesztek
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Lint (nem blokkoló)
+        continue-on-error: true
+        run: ./gradlew lintDebug
+
+      - name: Riportok feltöltése
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: riportok
+          path: app/build/reports/
+          if-no-files-found: ignore
+
+      - name: Várakozás további fájlokra
+        if: github.event_name == 'push'
+        run: sleep 240
+
+  # Ha változott az app, magától a következő verziószámmal adja ki
+  release:
+    needs: test
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Verziószám
+        id: version
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::notice::Még nincs app/google-services.json, ezért nem készül kiadás."
+            exit 0
+          fi
+          base=$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '[:space:]')
+          if ! [[ "$base" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+            echo "::error::Hibás appVersion a gradle.properties fájlban: '$base'"
+            exit 1
+          fi
+          newest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::notice::Közben újabb feltöltés érkezett, abból készül a kiadás."
+            exit 0
+          fi
+
+          last=$(git tag -l 'v*' | sed 's/^v//' | sort -V | tail -n 1)
+          if [ "$(printf '%s\n' "$last" "$base" | sort -V | tail -n 1)" = "$base" ] && [ "$base" != "$last" ]; then
+            # A gradle.properties nagyobb verziót kér (pl. 1.5.0)
+            new=$base
+          elif git diff --quiet "v$last" HEAD -- app/src/main app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle; then
+            echo "::notice::Az app nem változott a v$last óta, nincs mit kiadni."
+            exit 0
+          else
+            IFS=. read -r major minor patch <<< "$last"
+            if [ "$patch" -ge 99 ]; then
+              minor=$((minor + 1)); patch=0
+            else
+              patch=$((patch + 1))
+            fi
+            new="$major.$minor.$patch"
+          fi
+          echo "::notice::Új kiadás: v$new"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+      - name: Aláírókulcs előkészítése
+        if: steps.version.outputs.new
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Hiányzik a SIGNING_KEYSTORE_BASE64 vagy a SIGNING_PASSWORD secret."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.p12"
+
+      - uses: actions/setup-java@v5
+        if: steps.version.outputs.new
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.version.outputs.new
+
+      - name: Aláírt APK
+        if: steps.version.outputs.new
+        env:
+          SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.p12
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.new }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PappVersion="$VERSION" --stacktrace
+
+      - name: Kiadás
+        if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.new }}
+        run: |
+          out=app/build/outputs/apk/release
+          mkdir -p dist
+          cp "$out/app-release.apk" dist/csaladi-messenger.apk
+          {
+            echo "versionCode=$(jq -r '.elements[0].versionCode' "$out/output-metadata.json")"
+            echo "versionName=$VERSION"
+            echo "sha256=$(sha256sum dist/csaladi-messenger.apk | cut -d' ' -f1)"
+            echo
+            cat UJDONSAGOK.md
+          } > dist/update.txt
+          gh release create "v$VERSION" dist/csaladi-messenger.apk dist/update.txt \
+            --target "$GITHUB_SHA" --title "v$VERSION" --notes-file UJDONSAGOK.md --latest

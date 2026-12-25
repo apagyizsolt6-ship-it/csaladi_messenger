@@ -1,0 +1,375 @@
+package hu.csalad.messenger.data
+
+import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.firestore.Blob
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+enum class Membership { UNKNOWN, NONE, MEMBER }
+
+data class FamilyConfig(val owner: String, val code: String)
+
+/** Minden Firebase-művelet itt van. A jogosultságokat a firestore.rules őrzi. */
+object Repo {
+    private val auth get() = FirebaseAuth.getInstance()
+    private val db get() = FirebaseFirestore.getInstance()
+
+    private val configDoc get() = db.document("config/family")
+    private val membersCol get() = db.collection("members")
+    private fun chatDoc(chatId: String) = db.collection("chats").document(chatId)
+    private fun messagesCol(chatId: String) = chatDoc(chatId).collection("messages")
+    private fun mediaDoc(chatId: String, messageId: String) =
+        chatDoc(chatId).collection("media").document(messageId)
+
+    /** Hamis, amíg nincs google-services.json a projektben. */
+    fun isConfigured(context: Context): Boolean = FirebaseApp.getApps(context).isNotEmpty()
+
+    val uid: String? get() = auth.currentUser?.uid
+
+    // ---- Fiók ----
+
+    fun userFlow(): Flow<String?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser?.uid) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.distinctUntilChanged()
+
+    suspend fun signUp(email: String, password: String) {
+        auth.createUserWithEmailAndPassword(email, password).await()
+    }
+
+    suspend fun signIn(email: String, password: String) {
+        auth.signInWithEmailAndPassword(email, password).await()
+    }
+
+    suspend fun sendPasswordReset(email: String) {
+        auth.sendPasswordResetEmail(email).await()
+    }
+
+    suspend fun signOut(context: Context) {
+        // A kilépés bezárja a hívó képernyőt, ezért a törlés van előbb
+        withContext(Dispatchers.IO) { mediaDir(context).deleteRecursively() }
+        auth.signOut()
+    }
+
+    // ---- Család ----
+
+    fun membershipFlow(uid: String): Flow<Membership> =
+        membersCol.document(uid).live(MetadataChanges.INCLUDE).map { doc ->
+            when {
+                // A szerver időbélyege jelzi, hogy a tagságot már elfogadta; addig a
+                // csatlakozó képernyő marad, hogy a hibaüzenet látszódjon
+                doc.getTimestamp("joinedAt") != null -> Membership.MEMBER
+                !doc.exists() && doc.metadata.isFromCache -> Membership.UNKNOWN
+                else -> Membership.NONE
+            }
+        }.distinctUntilChanged()
+
+    fun membersFlow(): Flow<List<Member>> = membersCol.live().map { snapshot ->
+        snapshot.documents
+            .map { Member(it.id, it.getString("name").orEmpty()) }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    fun configFlow(): Flow<FamilyConfig?> = configDoc.live().map { doc ->
+        if (!doc.exists()) null
+        else FamilyConfig(doc.getString("owner").orEmpty(), doc.getString("code").orEmpty())
+    }
+
+    /** Csak egyszer sikerülhet: a szabályok nem engednek második családot. */
+    suspend fun createFamily(name: String) {
+        val me = requireUid()
+        val code = newInviteCode()
+        db.runBatch { batch ->
+            batch.set(configDoc, mapOf("owner" to me, "code" to code))
+            batch.set(membersCol.document(me), memberData(name, code))
+        }.await()
+    }
+
+    suspend fun joinFamily(name: String, code: String) {
+        membersCol.document(requireUid()).set(memberData(name, normalizeCode(code))).await()
+    }
+
+    suspend fun rename(name: String) {
+        membersCol.document(requireUid()).update("name", name).await()
+    }
+
+    /** A kód is cserélődik, különben a kizárt tag a régivel visszaléphetne. */
+    suspend fun removeMember(uid: String) {
+        db.runBatch { batch ->
+            batch.delete(membersCol.document(uid))
+            batch.update(configDoc, "code", newInviteCode())
+        }.await()
+    }
+
+    private fun memberData(name: String, code: String) = mapOf(
+        "name" to name,
+        "code" to code,
+        "joinedAt" to FieldValue.serverTimestamp()
+    )
+
+    // ---- Csevegések ----
+
+    fun chatFlow(chatId: String): Flow<Chat> =
+        chatDoc(chatId).live().map { it.toChat() }
+
+    /** A családi csevegés és az összes saját kettes csevegés. */
+    fun chatsFlow(uid: String): Flow<List<Chat>> = combine(
+        chatFlow(FAMILY_CHAT),
+        db.collection("chats").whereArrayContains("members", uid).live()
+    ) { family, direct ->
+        listOf(family) + direct.documents.map { it.toChat() }
+    }
+
+    suspend fun fetchChats(uid: String): List<Chat> {
+        val family = chatDoc(FAMILY_CHAT).get().await().toChat()
+        val direct = db.collection("chats").whereArrayContains("members", uid).get().await()
+        return listOf(family) + direct.documents.map { it.toChat() }
+    }
+
+    fun messagesFlow(chatId: String, limit: Int): Flow<List<Message>> =
+        messagesCol(chatId)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limit.toLong())
+            .live(MetadataChanges.INCLUDE)
+            .map { snapshot -> snapshot.documents.map { it.toMessage() } }
+
+    fun markRead(chatId: String) {
+        val me = uid ?: return
+        chatDoc(chatId).update(FieldPath.of("readAt", me), FieldValue.serverTimestamp())
+    }
+
+    fun sendText(chatId: String, text: String, onError: (String) -> Unit) =
+        send(chatId, Kind.TEXT, text, onError = onError)
+
+    fun sendLocation(chatId: String, lat: Double, lng: Double, onError: (String) -> Unit) =
+        send(chatId, Kind.LOCATION, "", mapOf("lat" to lat, "lng" to lng), onError = onError)
+
+    suspend fun sendMedia(
+        context: Context,
+        chatId: String,
+        kind: String,
+        bytes: ByteArray,
+        durationMs: Long,
+        onError: (String) -> Unit
+    ) {
+        val id = messagesCol(chatId).document().id
+        withContext(Dispatchers.IO) { mediaFile(context, id).writeBytes(bytes) }
+        send(chatId, kind, "", mapOf("durationMs" to durationMs), bytes, id, onError)
+    }
+
+    /**
+     * Nem várja meg a szervert: net nélkül a Firestore sorba teszi, és később elküldi.
+     */
+    private fun send(
+        chatId: String,
+        kind: String,
+        text: String,
+        extra: Map<String, Any> = emptyMap(),
+        media: ByteArray? = null,
+        messageId: String = messagesCol(chatId).document().id,
+        onError: (String) -> Unit
+    ) {
+        val me = uid ?: return
+        val now = FieldValue.serverTimestamp()
+        db.runBatch { batch ->
+            if (media != null) {
+                batch.set(
+                    mediaDoc(chatId, messageId),
+                    mapOf("owner" to me, "data" to Blob.fromBytes(media))
+                )
+            }
+            batch.set(
+                messagesCol(chatId).document(messageId),
+                mapOf(
+                    "sender" to me,
+                    "kind" to kind,
+                    "text" to text,
+                    "createdAt" to now,
+                    "reactions" to emptyMap<String, String>()
+                ) + extra
+            )
+            batch.set(
+                chatDoc(chatId),
+                mapOf(
+                    "members" to if (chatId == FAMILY_CHAT) emptyList<String>() else chatId.split('_'),
+                    "lastText" to previewText(kind, text),
+                    "lastSender" to me,
+                    "lastAt" to now,
+                    "readAt" to mapOf(me to now)
+                ),
+                SetOptions.merge()
+            )
+        }.addOnFailureListener { onError(describe(it)) }
+    }
+
+    /** A null leveszi a reakciót. */
+    fun react(chatId: String, messageId: String, emoji: String?) {
+        val me = uid ?: return
+        messagesCol(chatId).document(messageId)
+            .update(FieldPath.of("reactions", me), emoji ?: FieldValue.delete())
+    }
+
+    fun deleteMessage(
+        context: Context,
+        chatId: String,
+        message: Message,
+        isLast: Boolean,
+        onError: (String) -> Unit
+    ) {
+        db.runBatch { batch ->
+            batch.update(
+                messagesCol(chatId).document(message.id),
+                mapOf(
+                    "kind" to Kind.DELETED,
+                    "text" to "",
+                    "reactions" to emptyMap<String, String>(),
+                    "lat" to FieldValue.delete(),
+                    "lng" to FieldValue.delete(),
+                    "durationMs" to FieldValue.delete()
+                )
+            )
+            if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO) {
+                batch.delete(mediaDoc(chatId, message.id))
+            }
+            if (isLast) {
+                batch.update(chatDoc(chatId), "lastText", previewText(Kind.DELETED, ""))
+            }
+        }.addOnFailureListener { onError(describe(it)) }
+        mediaFile(context, message.id).delete()
+    }
+
+    // ---- Kép és hang ----
+
+    private fun mediaDir(context: Context) = File(context.filesDir, "media")
+
+    private fun mediaFile(context: Context, messageId: String) =
+        File(mediaDir(context).apply { mkdirs() }, messageId)
+
+    /** Egyszer tölti le, utána a telefonról olvassa. */
+    suspend fun loadMedia(context: Context, chatId: String, messageId: String): File =
+        withContext(Dispatchers.IO) {
+            val file = mediaFile(context, messageId)
+            if (!file.exists()) {
+                val bytes = mediaDoc(chatId, messageId).get().await().getBlob("data")?.toBytes()
+                    ?: throw IOException("A fájl nem található.")
+                val part = File(file.path + ".part")
+                part.writeBytes(bytes)
+                part.renameTo(file)
+            }
+            file
+        }
+
+    // ---- Segédek ----
+
+    private fun requireUid() = uid ?: throw IOException("Nem vagy bejelentkezve.")
+
+    private fun DocumentSnapshot.toChat(): Chat {
+        @Suppress("UNCHECKED_CAST")
+        val read = get("readAt", ServerTimestampBehavior.ESTIMATE) as? Map<String, Any?>
+        return Chat(
+            id = id,
+            members = (get("members") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+            lastText = getString("lastText").orEmpty(),
+            lastSender = getString("lastSender").orEmpty(),
+            lastAt = getTimestamp("lastAt", ServerTimestampBehavior.ESTIMATE).toMillis(),
+            readAt = read.orEmpty().mapValues { (_, value) -> (value as? Timestamp).toMillis() }
+        )
+    }
+
+    private fun DocumentSnapshot.toMessage(): Message {
+        val reactionMap = (get("reactions") as? Map<*, *>).orEmpty()
+        return Message(
+            id = id,
+            sender = getString("sender").orEmpty(),
+            kind = getString("kind").orEmpty(),
+            text = getString("text").orEmpty(),
+            lat = getDouble("lat"),
+            lng = getDouble("lng"),
+            durationMs = getLong("durationMs") ?: 0,
+            createdAt = getTimestamp("createdAt", ServerTimestampBehavior.ESTIMATE).toMillis(),
+            reactions = reactionMap.entries.associate { "${it.key}" to "${it.value}" },
+            isPending = metadata.hasPendingWrites()
+        )
+    }
+
+    private fun Timestamp?.toMillis(): Long =
+        if (this == null) 0 else seconds * 1000 + nanoseconds / 1_000_000
+
+    private fun DocumentReference.live(
+        changes: MetadataChanges = MetadataChanges.EXCLUDE
+    ): Flow<DocumentSnapshot> = callbackFlow {
+        val registration = addSnapshotListener(changes) { value, error ->
+            if (error != null) close(error) else if (value != null) trySend(value)
+        }
+        awaitClose { registration.remove() }
+    }.conflate().retrying()
+
+    private fun Query.live(
+        changes: MetadataChanges = MetadataChanges.EXCLUDE
+    ): Flow<QuerySnapshot> = callbackFlow {
+        val registration = addSnapshotListener(changes) { value, error ->
+            if (error != null) close(error) else if (value != null) trySend(value)
+        }
+        awaitClose { registration.remove() }
+    }.conflate().retrying()
+
+    /** Hiba után a figyelő leáll, ezért egyre ritkábban újraindítjuk. */
+    private fun <T> Flow<T>.retrying(): Flow<T> = retryWhen { _, attempt ->
+        delay(minOf(60_000L, 3_000L * (attempt + 1)))
+        true
+    }
+
+    fun describe(error: Throwable): String = when (error) {
+        is FirebaseNetworkException -> "Nincs internetkapcsolat."
+        is FirebaseTooManyRequestsException -> "Túl sok próbálkozás, várj néhány percet."
+        is FirebaseAuthWeakPasswordException -> "A jelszó legalább 6 karakter legyen."
+        is FirebaseAuthUserCollisionException -> "Ezzel az e-mail-címmel már van fiók. Lépj be vele."
+        is FirebaseAuthInvalidUserException -> "Nincs ilyen fiók."
+        is FirebaseAuthInvalidCredentialsException -> "Hibás e-mail-cím vagy jelszó."
+        is FirebaseFirestoreException -> when (error.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Ehhez nincs jogosultságod."
+            FirebaseFirestoreException.Code.UNAVAILABLE -> "Nincs internetkapcsolat."
+            FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
+                "Elfogyott a napi ingyenes keret, holnap újra megy."
+            else -> error.message ?: "Ismeretlen hiba."
+        }
+        else -> error.message ?: "Ismeretlen hiba."
+    }
+
+    fun isPermissionDenied(error: Throwable): Boolean =
+        error is FirebaseFirestoreException &&
+            error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+}

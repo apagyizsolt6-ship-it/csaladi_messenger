@@ -1,0 +1,123 @@
+rules_version = '2';
+
+// Családi Messenger: csak a meghívókóddal belépett családtagok látnak bármit.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function me() { return request.auth.uid; }
+    function isMember() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+    function isOwner() {
+      return isMember()
+        && get(/databases/$(database)/documents/config/family).data.owner == me();
+    }
+    // A kettes csevegés azonosítója a két tag azonosítója: a_b
+    function inChat(chatId) {
+      return isMember() && (chatId == 'csalad' || me() in chatId.split('_'));
+    }
+
+    match /config/family {
+      allow read: if isMember();
+      // Csak egyszer hozható létre, utána update-nek számítana
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['owner', 'code'])
+        && request.resource.data.owner == me()
+        && request.resource.data.code is string
+        && request.resource.data.code.size() == 12;
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code'])
+        && request.resource.data.code is string
+        && request.resource.data.code.size() == 12;
+    }
+
+    match /members/{uid} {
+      allow get: if request.auth != null && (uid == me() || isMember());
+      allow list: if isMember();
+      allow create: if request.auth != null && uid == me()
+        && request.resource.data.keys().hasOnly(['name', 'code', 'joinedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 30
+        && request.resource.data.joinedAt == request.time
+        && request.resource.data.code
+          == getAfter(/databases/$(database)/documents/config/family).data.code;
+      allow update: if isMember() && uid == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 30;
+      allow delete: if isOwner() && uid != me();
+    }
+
+    match /chats/{chatId} {
+      function membersOk() {
+        return chatId == 'csalad'
+          ? request.resource.data.members == []
+          : (request.resource.data.members == chatId.split('_')
+            && request.resource.data.members.size() == 2);
+      }
+      function fieldsOk() {
+        return request.resource.data.keys()
+            .hasOnly(['members', 'lastText', 'lastSender', 'lastAt', 'readAt'])
+          && request.resource.data.lastText is string
+          && request.resource.data.lastText.size() <= 500;
+      }
+
+      allow get: if inChat(chatId);
+      allow list: if isMember() && me() in resource.data.members;
+      allow create: if inChat(chatId) && membersOk() && fieldsOk()
+        && request.resource.data.lastSender == me()
+        && request.resource.data.lastAt == request.time
+        && request.resource.data.readAt.keys().hasOnly([me()]);
+      allow update: if inChat(chatId) && membersOk() && fieldsOk()
+        // Mindenki csak a saját "olvasva" jelzését állíthatja
+        && request.resource.data.readAt.diff(resource.data.readAt).affectedKeys().hasOnly([me()])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['lastText', 'lastSender', 'lastAt'])
+          || (request.resource.data.lastSender == me()
+            && (request.resource.data.lastAt == request.time
+              || (resource.data.lastSender == me()
+                && request.resource.data.lastAt == resource.data.lastAt)))
+        );
+
+      match /messages/{messageId} {
+        allow read: if inChat(chatId);
+        allow create: if inChat(chatId)
+          && request.resource.data.keys().hasOnly(
+            ['sender', 'kind', 'text', 'createdAt', 'reactions', 'lat', 'lng', 'durationMs'])
+          && request.resource.data.sender == me()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.kind in ['text', 'image', 'audio', 'location']
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.reactions == {};
+        allow update: if inChat(chatId) && (
+          // Saját reakció
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+            && resource.data.kind != 'deleted'
+            && request.resource.data.reactions.diff(resource.data.reactions)
+              .affectedKeys().hasOnly([me()])
+            && request.resource.data.reactions.get(me(), '').size() <= 16)
+          // Saját üzenet törlése
+          || (resource.data.sender == me()
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['kind', 'text', 'reactions', 'lat', 'lng', 'durationMs'])
+            && request.resource.data.kind == 'deleted'
+            && request.resource.data.text == '')
+        );
+      }
+
+      match /media/{messageId} {
+        allow get: if inChat(chatId);
+        allow create: if inChat(chatId)
+          && request.resource.data.keys().hasOnly(['owner', 'data'])
+          && request.resource.data.owner == me()
+          && request.resource.data.data is bytes;
+        allow delete: if inChat(chatId) && resource.data.owner == me();
+      }
+    }
+  }
+}

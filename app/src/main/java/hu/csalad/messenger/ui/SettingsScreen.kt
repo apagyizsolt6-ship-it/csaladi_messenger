@@ -1,0 +1,217 @@
+package hu.csalad.messenger.ui
+
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hu.csalad.messenger.BuildConfig
+import hu.csalad.messenger.data.Member
+import hu.csalad.messenger.data.Repo
+import hu.csalad.messenger.data.displayCode
+import hu.csalad.messenger.service.MessageService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    me: String,
+    members: List<Member>,
+    onBack: () -> Unit,
+    onCheckUpdate: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val configFlow = remember { Repo.configFlow() }
+    val config by configFlow.collectAsStateWithLifecycle(null)
+    val savedName = members.firstOrNull { it.uid == me }?.name.orEmpty()
+    var name by remember(savedName) { mutableStateOf(savedName) }
+    var removing by remember { mutableStateOf<Member?>(null) }
+    var isLeaving by remember { mutableStateOf(false) }
+
+    fun run(success: String, block: suspend () -> Unit) {
+        scope.launch {
+            val message = try {
+                block()
+                success
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Repo.describe(e)
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Beállítások") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Vissza")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Neved", style = MaterialTheme.typography.titleMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(30) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    enabled = name.isNotBlank() && name.trim() != savedName,
+                    onClick = { run("Elmentve") { Repo.rename(name.trim()) } }
+                ) {
+                    Text("Mentés")
+                }
+            }
+
+            HorizontalDivider()
+            Text("Meghívókód", style = MaterialTheme.typography.titleMedium)
+            Text(
+                config?.let { displayCode(it.code) } ?: "…",
+                style = MaterialTheme.typography.headlineSmall,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                "Csak családtagnak add oda: aki ismeri, beléphet a családi csevegésbe.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                enabled = config != null,
+                onClick = {
+                    val code = config?.let { displayCode(it.code) } ?: return@Button
+                    val link = if (BuildConfig.GITHUB_REPO.isEmpty()) "" else
+                        "\nLetöltés: https://github.com/${BuildConfig.GITHUB_REPO}" +
+                            "/releases/latest/download/csaladi-messenger.apk"
+                    val share = Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(
+                            Intent.EXTRA_TEXT,
+                            "Gyere a Családi Messengerbe!$link\nMeghívókód: $code"
+                        )
+                    context.startActivity(Intent.createChooser(share, "Meghívó küldése"))
+                }
+            ) {
+                Text("Meghívó küldése")
+            }
+
+            HorizontalDivider()
+            Text("Családtagok", style = MaterialTheme.typography.titleMedium)
+            members.forEach { member ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Avatar(member.name, memberColor(member.uid), 36.dp)
+                    Text(
+                        if (member.uid == me) "${member.name} (te)" else member.name,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (config?.owner == me && member.uid != me) {
+                        TextButton(onClick = { removing = member }) { Text("Eltávolítás") }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Verzió: ${BuildConfig.VERSION_NAME}", modifier = Modifier.weight(1f))
+                TextButton(onClick = onCheckUpdate) { Text("Frissítés keresése") }
+            }
+            TextButton(onClick = { isLeaving = true }) {
+                Text("Kijelentkezés", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
+    removing?.let { member ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Eltávolítod: ${member.name}?") },
+            text = {
+                Text(
+                    "Többé nem látja a csevegéseket. A meghívókód is megváltozik, " +
+                        "hogy a régivel ne léphessen vissza."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = null
+                    run("Eltávolítva") { Repo.removeMember(member.uid) }
+                }) { Text("Eltávolítás") }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Mégse") } }
+        )
+    }
+
+    if (isLeaving) {
+        AlertDialog(
+            onDismissRequest = { isLeaving = false },
+            title = { Text("Kijelentkezel?") },
+            text = { Text("Az üzenetek megmaradnak, újra belépve ismét látod őket.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    isLeaving = false
+                    MessageService.disable(context)
+                    scope.launch { Repo.signOut(context) }
+                }) { Text("Kijelentkezés") }
+            },
+            dismissButton = { TextButton(onClick = { isLeaving = false }) { Text("Mégse") } }
+        )
+    }
+}

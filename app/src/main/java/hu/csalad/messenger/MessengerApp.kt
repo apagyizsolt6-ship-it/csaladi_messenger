@@ -1,0 +1,11 @@
+package hu.csalad.messenger
+
+import android.app.Application
+import hu.csalad.messenger.service.Notifier
+
+class MessengerApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Notifier.createChannels(this)
+    }
+}
