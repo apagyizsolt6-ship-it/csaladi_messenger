@@ -75,6 +75,8 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
+    // A Play-szolgáltatások régi fragment verziót hoznának magukkal
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
