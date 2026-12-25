@@ -11,6 +11,16 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import java.time.LocalTime
+import hu.csalad.messenger.data.Look
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,14 +36,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +77,6 @@ private data class ChatItem(
     val isOnline: Boolean = false
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(
     me: String,
@@ -100,21 +107,22 @@ fun ChatListScreen(
     }.sortedByDescending { it.chat.lastAt }
     val rows = listOf(ChatItem(FAMILY_CHAT, "Család", null, byId[FAMILY_CHAT] ?: Chat(FAMILY_CHAT))) + direct
 
+    val family = rows.first()
+    val myName = names[me].orEmpty()
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Családi Messenger", fontWeight = FontWeight.SemiBold) },
-                actions = {
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Beállítások")
-                    }
-                }
-            )
-        }
+        modifier = Modifier.background(screenBrush()),
+        containerColor = Color.Transparent
     ) { padding ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { ListHeader(myName, onSettings) }
+            if (direct.isNotEmpty()) item { PeopleRow(direct, onOpen) }
             item { BackgroundHint() }
-            items(rows, key = { it.chatId }) { row ->
+            item { FamilyCard(family, me, names) { onOpen(family.chatId) } }
+            items(direct, key = { it.chatId }) { row ->
                 ChatRow(row, me, names) { onOpen(row.chatId) }
             }
             if (direct.isEmpty()) {
@@ -131,36 +139,143 @@ fun ChatListScreen(
     }
 }
 
+private fun greeting(hour: Int): String = when (hour) {
+    in 5..9 -> "Jó reggelt"
+    in 10..17 -> "Szép napot"
+    else -> "Jó estét"
+}
+
 @Composable
-private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onClick: () -> Unit) {
+private fun ListHeader(myName: String, onSettings: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "CSALÁD",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 3.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                greeting(LocalTime.now().hour) + if (myName.isBlank()) "!" else ", $myName",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (Look.premium) FontFamily.Serif else null,
+                maxLines = 2
+            )
+        }
+        IconButton(onClick = onSettings) {
+            Icon(Icons.Outlined.Settings, contentDescription = "Beállítások")
+        }
+    }
+}
+
+/** A családtagok körben; koppintásra a kettes csevegés nyílik meg. */
+@Composable
+private fun PeopleRow(people: List<ChatItem>, onOpen: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(people.sortedBy { it.title.lowercase() }, key = { it.chatId }) { person ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.width(64.dp).clickable { onOpen(person.chatId) }
+            ) {
+                OnlineAvatar(person, 60)
+                Text(
+                    person.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineAvatar(row: ChatItem, size: Int) {
+    Box(contentAlignment = Alignment.BottomEnd) {
+        Avatar(row.title, row.color ?: fillColor(), size.dp, row.photo)
+        if (row.isOnline) {
+            Box(
+                Modifier
+                    .size(15.dp)
+                    .background(MaterialTheme.colorScheme.background, CircleShape)
+                    .padding(2.dp)
+                    .background(Color(0xFF2EBD59), CircleShape)
+            )
+        }
+    }
+}
+
+/** A közös családi csevegés kiemelt kártyája. */
+@Composable
+private fun FamilyCard(row: ChatItem, me: String, names: Map<String, String>, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(fillBrush())
+            .clickable(onClick = onClick)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Családi kör",
+                color = onFill(),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (Look.premium) FontFamily.Serif else null
+            )
+            Text(
+                previewLine(row, me, names),
+                color = onFill(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (row.chat.isUnreadFor(me)) {
+            Text(
+                "Új",
+                color = fillColor(),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(onFill())
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+private fun previewLine(row: ChatItem, me: String, names: Map<String, String>): String {
     val chat = row.chat
-    val isUnread = chat.isUnreadFor(me)
-    val preview = when {
+    return when {
         chat.lastAt == 0L -> "Még nincs üzenet"
         chat.lastSender == me -> "Te: ${chat.lastText}"
         row.chatId == FAMILY_CHAT -> "${names[chat.lastSender] ?: "Volt tag"}: ${chat.lastText}"
         else -> chat.lastText
     }
+}
+
+@Composable
+private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onClick: () -> Unit) {
+    val chat = row.chat
+    val isUnread = chat.isUnreadFor(me)
+    val preview = previewLine(row, me, names)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(contentAlignment = Alignment.BottomEnd) {
-            Avatar(row.title, row.color ?: fillColor(), photo = row.photo)
-            if (row.isOnline) {
-                Box(
-                    Modifier
-                        .size(15.dp)
-                        .background(MaterialTheme.colorScheme.background, CircleShape)
-                        .padding(2.dp)
-                        .background(Color(0xFF2EBD59), CircleShape)
-                )
-            }
-        }
+        OnlineAvatar(row, 50)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 row.title,

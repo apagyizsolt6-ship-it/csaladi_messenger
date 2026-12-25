@@ -80,7 +80,8 @@ fun ColorScale() {
     val context = LocalContext.current
     val color = Look.color
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Caption("Alapszínek · ${color.name}")
+        PremiumTile()
+        Caption(if (Look.premium) "Alapszínek" else "Alapszínek · ${color.name}")
         Swatches(BASE_COLORS)
         Caption("Átmenetek")
         Swatches(GRADIENT_COLORS)
@@ -89,7 +90,9 @@ fun ColorScale() {
             Brush.horizontalGradient((0..steps).map { Color(at(it / steps.toFloat())) })
 
         HslSlider("Árnyalat", color.hue, 0f..360f, track(6) { hslArgb(it * 360f, 0.7f, 0.5f) }) {
-            Look.preview(color.copy(hue = it, hue2 = null))
+            // Átmenetnél mindkét árnyalat együtt fordul, így az átmenet megmarad
+            val second = color.hue2?.let { other -> (other + it - color.hue + 720f) % 360f }
+            Look.preview(color.copy(hue = it, hue2 = second))
         }
         HslSlider("Telítettség", color.sat, 0.1f..1f, track(1) { hslArgb(color.hue, 0.1f + it * 0.9f, color.lig) }) {
             Look.preview(color.copy(sat = it))
@@ -102,7 +105,7 @@ fun ColorScale() {
         val modes = listOf(DarkMode.LIGHT, DarkMode.DARK, DarkMode.BLACK, DarkMode.SYSTEM)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             modes.forEach { mode ->
-                val isChosen = Look.darkMode == mode
+                val isChosen = !Look.premium && Look.darkMode == mode
                 val shape = RoundedCornerShape(14.dp)
                 Box(
                     modifier = Modifier
@@ -141,6 +144,29 @@ fun ColorScale() {
 }
 
 @Composable
+private fun PremiumTile() {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0xFF1B2744), Color(0xFFC79C52))))
+            .border(
+                3.dp,
+                if (Look.premium) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                shape
+            )
+            .semantics { selected = Look.premium }
+            .clickable { Look.choosePremium(context) },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("Prémium: Éjkék és arany", color = Color.White, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
 private fun Caption(text: String) {
     Text(
         text,
@@ -156,7 +182,7 @@ private fun Swatches(colors: List<ColorChoice>) {
     colors.chunked(6).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { choice ->
-                val isChosen = Look.color == choice
+                val isChosen = !Look.premium && Look.color == choice
                 val shape = RoundedCornerShape(15.dp)
                 Box(
                     Modifier

@@ -24,6 +24,9 @@ object Look {
 
     var color by mutableStateOf(DEFAULT_COLOR)
         private set
+    /** Az „Éjkék és arany” prémium kinézet; egy másik szín választása kikapcsolja. */
+    var premium by mutableStateOf(true)
+        private set
     var darkMode by mutableStateOf(DarkMode.SYSTEM)
         private set
     var wallpaper by mutableStateOf(Wallpaper.NONE)
@@ -51,6 +54,7 @@ object Look {
         } else {
             oldAccentColor(prefs.getString("accent", null))
         }
+        premium = prefs.getBoolean("premium", true)
         darkMode = DarkMode.entries.firstOrNull { it.name == prefs.getString("dark", null) }
             ?: DarkMode.SYSTEM
         wallpaper = Wallpaper.entries.firstOrNull { it.name == prefs.getString("wallpaper", null) }
@@ -59,6 +63,7 @@ object Look {
 
     /** Csúsztatás közben csak a képernyő frissül. */
     fun preview(value: ColorChoice) {
+        premium = false
         color = value.copy(name = colorName(value))
     }
 
@@ -69,12 +74,20 @@ object Look {
             .putFloat("sat", value.sat)
             .putFloat("lig", value.lig)
             .putFloat("hue2", value.hue2 ?: -1f)
+            .putBoolean("premium", false)
             .apply()
     }
 
+    fun choosePremium(context: Context) {
+        premium = true
+        prefs(context).edit().putBoolean("premium", true).apply()
+    }
+
     fun choose(context: Context, value: DarkMode) {
+        // A prémium kinézet sötét; világos vagy fekete módhoz a választott szín lép a helyére
+        premium = false
         darkMode = value
-        prefs(context).edit().putString("dark", value.name).apply()
+        prefs(context).edit().putString("dark", value.name).putBoolean("premium", false).apply()
     }
 
     fun choose(context: Context, value: Wallpaper) {

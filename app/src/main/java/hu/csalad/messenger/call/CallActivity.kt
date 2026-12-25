@@ -17,6 +17,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -250,7 +252,7 @@ private fun CallActivity.CallScreen(
     val remote = session.remoteVideo
     val local = session.localVideo
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF101614))) {
+    Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1B2744), Color(0xFF07090F))))) {
         if (remote != null) {
             Video(session, remote, Modifier.fillMaxSize(), isOverlay = false, isMirrored = false)
         } else if (picture != null) {
@@ -274,10 +276,18 @@ private fun CallActivity.CallScreen(
         ) {
             if (remote == null) {
                 Box(modifier = Modifier.padding(top = 64.dp, bottom = 20.dp)) {
-                    Avatar(name, memberColor(session.peer), 168.dp, photo)
+                    Box(
+                        Modifier
+                            .border(1.dp, Color(0x40E3C282), CircleShape)
+                            .padding(14.dp)
+                            .border(1.dp, Color(0x80E3C282), CircleShape)
+                            .padding(14.dp)
+                    ) {
+                        Avatar(name, memberColor(session.peer), 168.dp, photo)
+                    }
                 }
             }
-            Text(name, color = Color.White, fontSize = 28.sp)
+            Text(name, color = Color.White, fontSize = 40.sp, fontFamily = FontFamily.Serif)
             Text(status, color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
                 if (local != null && session.isCameraOn) {
@@ -289,13 +299,10 @@ private fun CallActivity.CallScreen(
                 }
             }
             when (session.phase) {
-                Phase.INCOMING -> Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    PhoneButton(Icons.Filled.CallEnd, "Elutasítás", HANG_UP) { session.hangUp() }
-                    PhoneButton(Icons.Filled.Call, "Fogadás", ANSWER, onAccept)
-                }
+                Phase.INCOMING -> SwipeAnswer(
+                    onAnswer = onAccept,
+                    onDecline = { session.hangUp() }
+                )
                 Phase.FINISHED -> Unit
                 else -> Column(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -327,7 +334,7 @@ private fun CallActivity.CallScreen(
                             }
                         }
                     }
-                    PhoneButton(Icons.Filled.CallEnd, "Letétel", HANG_UP) { session.hangUp() }
+                    SwipeHangUp { session.hangUp() }
                 }
             }
         }
@@ -336,20 +343,6 @@ private fun CallActivity.CallScreen(
 
 private val ANSWER = Color(0xFF22A447)
 private val HANG_UP = Color(0xFFE5342B)
-
-/** Nagy zöld vagy piros gomb felirattal, mint a telefonhívásnál. */
-@Composable
-private fun PhoneButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(76.dp).background(color, CircleShape)) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(34.dp))
-        }
-        Text(label, color = Color.White, fontSize = 14.sp)
-    }
-}
 
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {

@@ -3,6 +3,9 @@ package hu.csalad.messenger.ui
 import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -37,7 +40,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun MessengerTheme(content: @Composable () -> Unit) {
-    val isDark = when (Look.darkMode) {
+    val isDark = Look.premium || when (Look.darkMode) {
         DarkMode.SYSTEM -> isSystemInDarkTheme()
         DarkMode.LIGHT -> false
         DarkMode.DARK, DarkMode.BLACK -> true
@@ -54,7 +57,8 @@ fun MessengerTheme(content: @Composable () -> Unit) {
         }
     }
     MaterialTheme(
-        colorScheme = scheme(Look.color, isDark, Look.darkMode == DarkMode.BLACK),
+        colorScheme = if (Look.premium) premiumScheme
+        else scheme(Look.color, isDark, Look.darkMode == DarkMode.BLACK),
         content = content
     )
 }
@@ -114,15 +118,61 @@ private fun scheme(choice: ColorChoice, isDark: Boolean, isBlack: Boolean): Colo
     }
 }
 
-/** A választott szín kitöltésként (gombok, saját buborék); fehér betű olvasható rajta. */
-fun fillColor(choice: ColorChoice = Look.color): Color =
-    Color(readableFill(choice.hue, choice.sat, choice.lig))
+val Gold = Color(0xFFE3C282)
+private val GoldDeep = Color(0xFFC79C52)
+private val GoldInk = Color(0xFF1A1406)
+private val Night = Color(0xFF0B0F1A)
+private val NightCard = Color(0xFF171C2A)
 
-fun fillBrush(choice: ColorChoice = Look.color): Brush {
-    val first = fillColor(choice)
-    val second = choice.hue2?.let { Color(readableFill(it, choice.sat, choice.lig)) } ?: first
+private val premiumScheme = darkColorScheme(
+    primary = Gold,
+    onPrimary = GoldInk,
+    primaryContainer = Color(0xFF252B3D),
+    onPrimaryContainer = Gold,
+    secondaryContainer = Color(0xFF252B3D),
+    onSecondaryContainer = Gold,
+    background = Night,
+    onBackground = Color(0xFFF6F1E7),
+    surface = Night,
+    onSurface = Color(0xFFF6F1E7),
+    surfaceVariant = Color(0xFF222838),
+    onSurfaceVariant = Color(0xFFA9A69F),
+    surfaceContainerLow = NightCard,
+    surfaceContainer = NightCard,
+    surfaceContainerHigh = NightCard,
+    surfaceContainerHighest = Color(0xFF232939),
+    outlineVariant = Color(0xFF3A3526)
+)
+
+/** A képernyők háttere; prémiumban felülről halvány kék fény. */
+@Composable
+fun screenBrush(): Brush =
+    if (Look.premium) Brush.verticalGradient(listOf(Color(0xFF1B2744), Night, Color(0xFF07090F)))
+    else SolidColor(MaterialTheme.colorScheme.background)
+
+/** Kitöltés (gombok, saját buborék). Konkrét szín megadásakor azt mutatja (színminták). */
+fun fillColor(choice: ColorChoice? = null): Color {
+    if (choice == null && Look.premium) return Gold
+    val c = choice ?: Look.color
+    return Color(readableFill(c.hue, c.sat, c.lig))
+}
+
+fun fillBrush(choice: ColorChoice? = null): Brush {
+    if (choice == null && Look.premium) {
+        return Brush.linearGradient(listOf(Color(0xFFF0D9A4), GoldDeep))
+    }
+    val c = choice ?: Look.color
+    val first = fillColor(c)
+    val second = c.hue2?.let { Color(readableFill(it, c.sat, c.lig)) } ?: first
     return Brush.linearGradient(listOf(first, second))
 }
+
+/** A kitöltésen olvasható szöveg és ikon színe. */
+fun onFill(): Color = if (Look.premium) GoldInk else Color.White
+
+/** Profilkép körüli arany keret a prémium kinézetben. */
+fun Modifier.goldRing(width: Dp = 2.dp): Modifier =
+    if (Look.premium) border(width, Gold, CircleShape).padding(width + 1.dp) else this
 
 private val memberColors = listOf(
     Color(0xFFB4472E), Color(0xFF2E6DB4), Color(0xFF7A4FA3), Color(0xFF3F7D33),
@@ -140,12 +190,12 @@ fun Avatar(name: String, color: Color, size: Dp = 48.dp, photo: ByteArray? = nul
             bitmap = bitmap.asImageBitmap(),
             contentDescription = name,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape)
+            modifier = Modifier.size(size).goldRing().clip(CircleShape)
         )
         return
     }
     Box(
-        modifier = Modifier.size(size).background(color, CircleShape),
+        modifier = Modifier.size(size).goldRing().background(color, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Text(

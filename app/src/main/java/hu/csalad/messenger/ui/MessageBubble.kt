@@ -99,8 +99,8 @@ fun MessageBubble(
     val colors = MaterialTheme.colorScheme
     // A saját buborék a választott színt (vagy átmenetet) kapja, fehér betűvel
     val background: Brush = if (isMine) fillBrush() else SolidColor(colors.surfaceContainer)
-    val foreground = if (isMine) Color.White else colors.onSurface
-    val muted = if (isMine) Color.White.copy(alpha = 0.85f) else colors.onSurfaceVariant
+    val foreground = if (isMine) onFill() else colors.onSurface
+    val muted = if (isMine) onFill().copy(alpha = 0.85f) else colors.onSurfaceVariant
     val shape = RoundedCornerShape(
         topStart = 22.dp,
         topEnd = 22.dp,
@@ -164,7 +164,7 @@ fun MessageBubble(
                             quotedName,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isMine) Color.White else colors.primary
+                            color = if (isMine) onFill() else colors.primary
                         )
                     }
                     Text(
@@ -283,7 +283,7 @@ private fun VoiceRow(chatId: String, message: Message, player: VoicePlayer, isMi
     val scope = rememberCoroutineScope()
     val isPlaying = player.playingId == message.id
     val colors = MaterialTheme.colorScheme
-    val color = if (isMine) Color.White else colors.onSurface
+    val color = if (isMine) onFill() else colors.onSurface
     Row(
         modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -292,7 +292,7 @@ private fun VoiceRow(chatId: String, message: Message, player: VoicePlayer, isMi
         IconButton(
             modifier = Modifier
                 .size(44.dp)
-                .background(if (isMine) Color.White else colors.primaryContainer, CircleShape),
+                .background(if (isMine) onFill() else colors.primaryContainer, CircleShape),
             onClick = {
             scope.launch {
                 try {

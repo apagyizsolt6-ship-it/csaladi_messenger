@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Kind
+import hu.csalad.messenger.data.Look
+import androidx.compose.ui.text.font.FontFamily
 import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Message
 import hu.csalad.messenger.data.Repo
@@ -75,7 +77,8 @@ fun ChatHeader(
     onSearch: (String) -> Unit,
     onBack: () -> Unit,
     onCall: ((Boolean) -> Unit)?,
-    onColors: () -> Unit
+    onColors: () -> Unit,
+    onProfile: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -104,7 +107,10 @@ fun ChatHeader(
                     modifier = Modifier.weight(1f)
                 )
             } else {
-                Box(contentAlignment = Alignment.BottomEnd) {
+                Box(
+                    contentAlignment = Alignment.BottomEnd,
+                    modifier = Modifier.clickable(enabled = partner != null, onClick = onProfile)
+                ) {
                     if (partner != null) {
                         Avatar(partner.name, memberColor(partner.uid), 40.dp, partner.photo)
                     } else {
@@ -120,10 +126,16 @@ fun ChatHeader(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp)
+                        .clickable(enabled = partner != null, onClick = onProfile)
+                ) {
                     Text(
                         title,
                         fontSize = 17.sp,
+                        fontFamily = if (Look.premium) FontFamily.Serif else null,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -172,7 +184,7 @@ fun RoundButton(
         Icon(
             icon,
             contentDescription = label,
-            tint = if (isFilled) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
+            tint = if (isFilled) onFill() else MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.size(22.dp)
         )
     }

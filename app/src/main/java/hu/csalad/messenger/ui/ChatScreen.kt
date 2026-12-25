@@ -241,6 +241,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     var selected by remember { mutableStateOf<Message?>(null) }
     var showColors by remember { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
     var isBusy by remember { mutableStateOf(false) }
 
@@ -262,6 +263,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     }
 
     Scaffold(
+        modifier = Modifier.background(screenBrush()),
+        containerColor = Color.Transparent,
         topBar = {
             ChatHeader(
                 title = title,
@@ -275,7 +278,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 onCall = other?.let { uid ->
                     { isVideo: Boolean -> context.startActivity(Calls.intent(context, uid, title, isVideo)) }
                 },
-                onColors = { showColors = true }
+                onColors = { showColors = true },
+                onProfile = { showProfile = true }
             )
         }
     ) { padding ->
@@ -514,6 +518,32 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 Repo.setPinned(chatId, message.id, message.id !in pins, ::toast)
                 selected = null
             }
+        )
+    }
+    val profile = members.firstOrNull { it.uid == other }
+    if (showProfile && profile != null) {
+        ProfileDialog(
+            member = profile,
+            status = presenceLabel(presence, now),
+            chatId = chatId,
+            onCall = { isVideo ->
+                showProfile = false
+                context.startActivity(Calls.intent(context, profile.uid, profile.name, isVideo))
+            },
+            onOpenImage = {
+                showProfile = false
+                openImage = it
+            },
+            onSearch = {
+                showProfile = false
+                pool = null
+                query = ""
+            },
+            onColors = {
+                showProfile = false
+                showColors = true
+            },
+            onDismiss = { showProfile = false }
         )
     }
     if (showColors) ColorSheet { showColors = false }
