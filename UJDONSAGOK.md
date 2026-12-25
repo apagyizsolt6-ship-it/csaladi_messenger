@@ -1,6 +1,1 @@
-Újdonságok:
-- Válasz egy adott üzenetre
-- "Éppen ír…" és "Online" jelzés
-- Válasz közvetlenül az értesítésből
-- Üzenet szerkesztése és keresés
-- Profilkép, csevegés-háttér, saját szín és sötét mód
+Az "éppen ír…" jelzés a beíró sor fölött is látszik, és érthetőbb a jogosultsági hibaüzenet.

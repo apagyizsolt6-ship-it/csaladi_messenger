@@ -394,6 +394,19 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 }
             }
             }
+            if (typing.isNotEmpty()) {
+                Text(
+                    if (other != null) "${typing.first()} éppen ír…"
+                    else "${typing.joinToString()} éppen ír…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = 12.dp, bottom = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
             if (isBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Composer(
                 chatId = chatId,

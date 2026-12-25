@@ -438,7 +438,7 @@ object Repo {
         is FirebaseAuthInvalidUserException -> "Nincs ilyen fiók."
         is FirebaseAuthInvalidCredentialsException -> "Hibás e-mail-cím vagy jelszó."
         is FirebaseFirestoreException -> when (error.code) {
-            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Ehhez nincs jogosultságod."
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Nincs jogosultság. Közzé vannak téve a legújabb Firebase-szabályok?"
             FirebaseFirestoreException.Code.UNAVAILABLE -> "Nincs internetkapcsolat."
             FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
                 "Elfogyott a napi ingyenes keret, holnap újra megy."
