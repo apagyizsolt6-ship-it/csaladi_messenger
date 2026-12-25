@@ -1,4 +1,1 @@
-Újdonságok:
-- Hang- és videóhívás a kettes csevegésekben
-- Üzenetek kitűzése
-- Zöld pötty a listában az online családtagoknál
+Hívás javítása: érthetőbb hibaüzenet, visszalépés a csevegésbe, és elküldhető hibanapló, ha az app bezárulna.

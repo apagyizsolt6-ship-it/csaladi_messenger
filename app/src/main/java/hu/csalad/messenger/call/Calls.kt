@@ -124,6 +124,11 @@ class DeclineReceiver : BroadcastReceiver() {
 class CallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onDestroy() {
+        isForeground = false
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val isVideo = intent?.getBooleanExtra(Calls.EXTRA_VIDEO, false) == true
         val back = PendingIntent.getActivity(
@@ -146,6 +151,8 @@ class CallService : Service() {
                 0
             }
             ServiceCompat.startForeground(this, 3, notification, type)
+            isForeground = true
+            if (stopRequested) stopSelf()
         } catch (e: Exception) {
             Log.w("CallService", "Nem indítható", e)
             stopSelf()
@@ -154,7 +161,11 @@ class CallService : Service() {
     }
 
     companion object {
+        private var isForeground = false
+        private var stopRequested = false
+
         fun start(context: Context, isVideo: Boolean) {
+            stopRequested = false
             runCatching {
                 ContextCompat.startForegroundService(
                     context,
@@ -164,7 +175,9 @@ class CallService : Service() {
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, CallService::class.java))
+            // Előtérbe lépés előtt leállítva az Android bezárná az appot
+            if (isForeground) context.stopService(Intent(context, CallService::class.java))
+            else stopRequested = true
         }
     }
 }

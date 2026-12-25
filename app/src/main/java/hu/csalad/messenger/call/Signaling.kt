@@ -69,7 +69,7 @@ object Signaling {
         callId: String,
         isVideo: Boolean,
         sdp: String,
-        onDone: (Boolean) -> Unit
+        onDone: (Exception?) -> Unit
     ) {
         doc(callee).set(
             mapOf(
@@ -81,7 +81,7 @@ object Signaling {
                 "answer" to "",
                 "at" to FieldValue.serverTimestamp()
             )
-        ).addOnCompleteListener { onDone(it.isSuccessful) }
+        ).addOnCompleteListener { onDone(it.exception) }
     }
 
     fun answer(callee: String, sdp: String) {

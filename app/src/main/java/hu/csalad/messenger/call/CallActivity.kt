@@ -1,6 +1,7 @@
 package hu.csalad.messenger.call
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -53,7 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import hu.csalad.messenger.MainActivity
+import hu.csalad.messenger.data.Repo
+import hu.csalad.messenger.data.directChatId
 import hu.csalad.messenger.data.durationLabel
+import hu.csalad.messenger.service.Notifier
 import hu.csalad.messenger.ui.Avatar
 import hu.csalad.messenger.ui.memberColor
 import kotlinx.coroutines.delay
@@ -93,7 +98,7 @@ class CallActivity : ComponentActivity() {
                     session = active,
                     name = name,
                     onAccept = { withPermissions(active) { begin(active) { active.accept() } } },
-                    onClose = { finish() }
+                    onClose = { close(active.peer) }
                 )
             }
         }
@@ -133,6 +138,20 @@ class CallActivity : ComponentActivity() {
             Calls.stopRinging(this)
             withPermissions(active) { begin(active) { active.accept() } }
         }
+    }
+
+    /** A hívás külön feladatban fut, ezért a végén magunk nyitjuk vissza a csevegést. */
+    private fun close(peer: String) {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        val me = Repo.uid
+        if (me != null && !keyguard.isKeyguardLocked) {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra(Notifier.EXTRA_CHAT, directChatId(me, peer))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        finish()
     }
 
     private fun begin(active: CallSession, action: () -> Unit) {
@@ -205,7 +224,8 @@ private fun CallActivity.CallScreen(
     LaunchedEffect(session.phase) {
         if (session.phase == Phase.FINISHED) {
             ended()
-            delay(2_000)
+            // A hibaüzenetet legyen idő elolvasni
+            delay(4_000)
             onClose()
         }
     }

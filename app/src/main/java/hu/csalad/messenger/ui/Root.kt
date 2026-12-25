@@ -1,11 +1,13 @@
 package hu.csalad.messenger.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import hu.csalad.messenger.CrashLog
 import hu.csalad.messenger.data.Membership
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.service.MessageService
@@ -60,7 +63,35 @@ fun MessengerRoot(requestedChat: String?, onChatOpened: () -> Unit) {
             }
         }
         UpdateDialog(updates)
+        CrashDialog()
     }
+}
+
+@Composable
+private fun CrashDialog() {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf(CrashLog.read(context)) }
+    val text = report ?: return
+
+    fun close() {
+        CrashLog.clear(context)
+        report = null
+    }
+    AlertDialog(
+        onDismissRequest = { close() },
+        title = { Text("Az app váratlanul bezárult") },
+        text = { Text("Küldd el a hibanaplót, hogy javítható legyen. Üzeneteket nem tartalmaz.") },
+        confirmButton = {
+            TextButton(onClick = {
+                val share = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text)
+                context.startActivity(Intent.createChooser(share, "Hibanapló küldése"))
+                close()
+            }) { Text("Küldés") }
+        },
+        dismissButton = { TextButton(onClick = { close() }) { Text("Bezárás") } }
+    )
 }
 
 @Composable

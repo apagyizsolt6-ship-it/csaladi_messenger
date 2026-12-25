@@ -127,12 +127,20 @@ class CallSession(
             val pc = prepare()
             callId = UUID.randomUUID().toString()
             pc.createOffer(observer(onCreated = { offer ->
-                Signaling.offer(callee, callId, isVideo, offer.description) { isSent ->
+                Signaling.offer(callee, callId, isVideo, offer.description) { error ->
                     main.post {
                         if (phase == Phase.FINISHED) {
-                            if (isSent) Signaling.end(callee)
-                        } else if (!isSent) {
-                            finish("Most nem hívható (foglalt, vagy nincs internet).", tellPeer = false)
+                            if (error == null) Signaling.end(callee)
+                        } else if (error != null) {
+                            finish(
+                                if (Repo.isPermissionDenied(error)) {
+                                    "A hívást a Firebase elutasította. Vagy nincsenek közzétéve " +
+                                        "a legújabb szabályok, vagy a másik fél éppen hívásban van."
+                                } else {
+                                    Repo.describe(error)
+                                },
+                                tellPeer = false
+                            )
                         } else {
                             watch()
                             listenCandidates()
