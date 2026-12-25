@@ -1,1 +1,1 @@
-Hívás javítása: érthetőbb hibaüzenet, visszalépés a csevegésbe, és elküldhető hibanapló, ha az app bezárulna.
+Javítás: a hívás képernyője nem fagyhat le a kapcsolat felépítése vagy bontása közben.

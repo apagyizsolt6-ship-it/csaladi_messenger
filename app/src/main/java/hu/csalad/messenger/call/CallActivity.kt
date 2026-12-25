@@ -325,12 +325,11 @@ private fun Video(
                     init(session.egl.eglBaseContext, null)
                     setMirror(isMirrored)
                     setZOrderMediaOverlay(isOverlay)
-                    track.addSink(this)
+                    session.attach(track, this)
                 }
             },
             onRelease = { view ->
-                // A hívás végén a sáv már megszűnhetett
-                runCatching { track.removeSink(view) }
+                session.detach(track, view)
                 view.release()
             }
         )

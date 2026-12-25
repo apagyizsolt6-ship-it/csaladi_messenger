@@ -5,7 +5,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -30,6 +30,7 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoSink
 import org.webrtc.VideoTrack
 import java.util.UUID
 
@@ -37,7 +38,7 @@ enum class Phase { INCOMING, RINGING, CONNECTING, CONNECTED, FINISHED }
 
 /**
  * Egyetlen hívás. A hang és a kép közvetlenül a két telefon között megy;
- * minden metódus a fő szálon fut.
+ * minden művelet a saját szálán fut.
  */
 class CallSession(
     private val context: Context,
@@ -64,7 +65,7 @@ class CallSession(
         private set
     val egl: EglBase = EglBase.create()
 
-    private val main = Handler(Looper.getMainLooper())
+    // A WebRTC hívásai várakozhatnak, ezért soha nem futhatnak a képernyő szálán
     private val audio = context.getSystemService(AudioManager::class.java)
     private var factory: PeerConnectionFactory? = null
     private var connection: PeerConnection? = null
@@ -92,21 +93,26 @@ class CallSession(
         override fun run() {
             if (phase == Phase.FINISHED) return
             Signaling.keepAlive(callee)
-            main.postDelayed(this, 30_000)
+            worker.postDelayed(this, 30_000)
         }
     }
 
     init {
-        main.postDelayed(timeout, 45_000)
-        if (isIncoming) watch()
+        worker.postDelayed(timeout, 45_000)
+        if (isIncoming) worker.post { watch() }
     }
 
     private fun watch() {
         callListener = Signaling.listen(callee, onError = {}) { call ->
-            if (phase == Phase.FINISHED) return@listen
+            worker.post { onCall(call) }
+        }
+    }
+
+    private fun onCall(call: CallDoc?) {
+            if (phase == Phase.FINISHED) return
             if (call == null || call.callId != callId) {
                 if (call != null) finish("A hívás megszakadt.", tellPeer = false)
-                return@listen
+                return
             }
             callDoc = call
             if (call.state == CallDoc.ENDED) {
@@ -118,17 +124,21 @@ class CallSession(
                     flushCandidates()
                 }
             }
-        }
     }
 
     /** Kimenő hívás indítása. Az engedélyeknek már meg kell lenniük. */
     fun start() {
+        worker.post { startNow() }
+    }
+
+    private fun startNow() {
+        if (phase == Phase.FINISHED) return
         try {
             val pc = prepare()
             callId = UUID.randomUUID().toString()
             pc.createOffer(observer(onCreated = { offer ->
                 Signaling.offer(callee, callId, isVideo, offer.description) { error ->
-                    main.post {
+                    worker.post {
                         if (phase == Phase.FINISHED) {
                             if (error == null) Signaling.end(callee)
                         } else if (error != null) {
@@ -158,6 +168,10 @@ class CallSession(
 
     /** Bejövő hívás felvétele. */
     fun accept() {
+        worker.post { acceptNow() }
+    }
+
+    private fun acceptNow() {
         if (phase != Phase.INCOMING) return
         phase = Phase.CONNECTING
         restartTimeout()
@@ -169,7 +183,7 @@ class CallSession(
         val offer = callDoc?.offer
         if (offer.isNullOrEmpty()) {
             if (attempt > 50) finish("A hívás már nem él.")
-            else main.postDelayed({ answerWhenReady(attempt + 1) }, 200)
+            else worker.postDelayed({ answerWhenReady(attempt + 1) }, 200)
             return
         }
         try {
@@ -189,8 +203,8 @@ class CallSession(
     }
 
     private fun restartTimeout() {
-        main.removeCallbacks(timeout)
-        main.postDelayed(timeout, 30_000)
+        worker.removeCallbacks(timeout)
+        worker.postDelayed(timeout, 30_000)
     }
 
     private fun prepare(): PeerConnection {
@@ -240,21 +254,21 @@ class CallSession(
 
     private val peerObserver = object : PeerConnection.Observer {
         override fun onIceCandidate(candidate: IceCandidate) {
-            main.post {
+            worker.post {
                 if (phase != Phase.FINISHED) Signaling.addCandidate(callee, callId, candidate)
             }
         }
 
         override fun onTrack(transceiver: RtpTransceiver) {
             val track = transceiver.receiver.track() as? VideoTrack ?: return
-            main.post { if (phase != Phase.FINISHED) remoteVideo = track }
+            worker.post { if (phase != Phase.FINISHED) remoteVideo = track }
         }
 
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
-            main.post {
+            worker.post {
                 if (phase == Phase.FINISHED) return@post
                 if (state == PeerConnection.IceConnectionState.CONNECTED && phase != Phase.CONNECTED) {
-                    main.removeCallbacks(timeout)
+                    worker.removeCallbacks(timeout)
                     connectedAt = SystemClock.elapsedRealtime()
                     phase = Phase.CONNECTED
                 } else if (state == PeerConnection.IceConnectionState.FAILED) {
@@ -278,19 +292,19 @@ class CallSession(
         onSet: () -> Unit = {}
     ) = object : SdpObserver {
         override fun onCreateSuccess(description: SessionDescription) {
-            main.post { if (phase != Phase.FINISHED) onCreated(description) }
+            worker.post { if (phase != Phase.FINISHED) onCreated(description) }
         }
 
         override fun onSetSuccess() {
-            main.post { if (phase != Phase.FINISHED) onSet() }
+            worker.post { if (phase != Phase.FINISHED) onSet() }
         }
 
         override fun onCreateFailure(error: String) {
-            main.post { finish("A hívás nem sikerült.") }
+            worker.post { finish("A hívás nem sikerült.") }
         }
 
         override fun onSetFailure(error: String) {
-            main.post { finish("A hívás nem sikerült.") }
+            worker.post { finish("A hívás nem sikerült.") }
         }
     }
 
@@ -301,9 +315,11 @@ class CallSession(
 
     private fun listenCandidates() {
         candidateListener = Signaling.listenCandidates(callee, callId) { candidate ->
-            if (phase == Phase.FINISHED) return@listenCandidates
-            if (connection?.remoteDescription == null) pending += candidate
-            else connection?.addIceCandidate(candidate)
+            worker.post {
+                if (phase == Phase.FINISHED) return@post
+                if (connection?.remoteDescription == null) pending += candidate
+                else connection?.addIceCandidate(candidate)
+            }
         }
     }
 
@@ -313,22 +329,37 @@ class CallSession(
     }
 
     fun toggleMute() {
-        isMuted = !isMuted
-        audioTrack?.setEnabled(!isMuted)
+        worker.post {
+            isMuted = !isMuted
+            if (phase != Phase.FINISHED) audioTrack?.setEnabled(!isMuted)
+        }
     }
 
     fun toggleSpeaker() {
-        isSpeaker = !isSpeaker
-        applySpeaker()
+        worker.post {
+            isSpeaker = !isSpeaker
+            if (phase != Phase.FINISHED) applySpeaker()
+        }
     }
 
     fun toggleCamera() {
-        isCameraOn = !isCameraOn
-        localVideo?.setEnabled(isCameraOn)
+        worker.post {
+            isCameraOn = !isCameraOn
+            if (phase != Phase.FINISHED) localVideo?.setEnabled(isCameraOn)
+        }
     }
 
     fun switchCamera() {
-        capturer?.switchCamera(null)
+        worker.post { capturer?.switchCamera(null) }
+    }
+
+    /** A videó rákötése a képernyőre; a hívás vége után a sáv már nem érinthető. */
+    fun attach(track: VideoTrack, sink: VideoSink) {
+        worker.post { if (phase != Phase.FINISHED) runCatching { track.addSink(sink) } }
+    }
+
+    fun detach(track: VideoTrack, sink: VideoSink) {
+        worker.post { if (phase != Phase.FINISHED) runCatching { track.removeSink(sink) } }
     }
 
     private fun applySpeaker() {
@@ -346,15 +377,17 @@ class CallSession(
         }
     }
 
-    fun hangUp() = finish("A hívás véget ért.")
+    fun hangUp() {
+        worker.post { finish("A hívás véget ért.") }
+    }
 
     private fun finish(reason: String, tellPeer: Boolean = true) {
         if (phase == Phase.FINISHED) return
         val before = phase
         phase = Phase.FINISHED
         message = reason
-        main.removeCallbacks(timeout)
-        main.removeCallbacks(heartbeat)
+        worker.removeCallbacks(timeout)
+        worker.removeCallbacks(heartbeat)
         callListener?.remove()
         candidateListener?.remove()
         if (tellPeer && callId.isNotEmpty()) Signaling.end(callee)
@@ -380,5 +413,9 @@ class CallSession(
         factory = null
         if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
         audio.mode = AudioManager.MODE_NORMAL
+    }
+
+    private companion object {
+        val worker = Handler(HandlerThread("hivas").apply { start() }.looper)
     }
 }

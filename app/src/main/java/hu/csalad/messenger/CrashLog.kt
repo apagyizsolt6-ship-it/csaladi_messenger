@@ -38,7 +38,15 @@ object CrashLog {
                     it.reason == ApplicationExitInfo.REASON_ANR
             } ?: return null
         if (exit.timestamp <= prefs.getLong("latott", 0)) return null
-        return header() + "Natív hiba vagy lefagyás: ${exit.reason}, ${exit.description}"
+        // Lefagyásnál a rendszer elmenti, hol állt a képernyő szála
+        val stack = runCatching {
+            exit.traceInputStream?.bufferedReader()?.use { it.readText() }
+                ?.substringAfter("\n\"main\"", "")
+                ?.substringBefore("\n\n")
+                ?.take(4000)
+        }.getOrNull().orEmpty()
+        val time = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(exit.timestamp))
+        return header() + "Natív hiba vagy lefagyás ($time): ${exit.reason}, ${exit.description}\n$stack"
     }
 
     fun clear(context: Context) {
