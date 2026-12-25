@@ -1,0 +1,212 @@
+package hu.csalad.messenger.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import hu.csalad.messenger.data.BASE_COLORS
+import hu.csalad.messenger.data.ColorChoice
+import hu.csalad.messenger.data.DarkMode
+import hu.csalad.messenger.data.GRADIENT_COLORS
+import hu.csalad.messenger.data.Look
+import hu.csalad.messenger.data.hslArgb
+
+/** Alulról felcsúszó színskála a csevegés fejlécéből. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ColorSheet(onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Színskála",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(onClick = onDismiss) { Text("Kész") }
+            }
+            ColorScale()
+        }
+    }
+}
+
+/** Színcsempék, átmenetek, csúszkák és világos/sötét mód. */
+@Composable
+fun ColorScale() {
+    val context = LocalContext.current
+    val color = Look.color
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Caption("Alapszínek · ${color.name}")
+        Swatches(BASE_COLORS)
+        Caption("Átmenetek")
+        Swatches(GRADIENT_COLORS)
+
+        fun track(steps: Int, at: (Float) -> Int) =
+            Brush.horizontalGradient((0..steps).map { Color(at(it / steps.toFloat())) })
+
+        HslSlider("Árnyalat", color.hue, 0f..360f, track(6) { hslArgb(it * 360f, 0.7f, 0.5f) }) {
+            Look.preview(color.copy(hue = it, hue2 = null))
+        }
+        HslSlider("Telítettség", color.sat, 0.1f..1f, track(1) { hslArgb(color.hue, 0.1f + it * 0.9f, color.lig) }) {
+            Look.preview(color.copy(sat = it))
+        }
+        HslSlider("Világosság", color.lig, 0.18f..0.55f, track(2) { hslArgb(color.hue, color.sat, 0.18f + it * 0.37f) }) {
+            Look.preview(color.copy(lig = it))
+        }
+
+        Caption("Világos vagy sötét")
+        val modes = listOf(DarkMode.LIGHT, DarkMode.DARK, DarkMode.BLACK, DarkMode.SYSTEM)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            modes.forEach { mode ->
+                val isChosen = Look.darkMode == mode
+                val shape = RoundedCornerShape(14.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(shape)
+                        .background(
+                            when (mode) {
+                                DarkMode.LIGHT -> Color.White
+                                DarkMode.DARK -> Color(0xFF10131A)
+                                DarkMode.BLACK -> Color.Black
+                                DarkMode.SYSTEM -> Color(0xFF5B6270)
+                            }
+                        )
+                        .border(
+                            if (isChosen) 3.dp else 1.dp,
+                            if (isChosen) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant,
+                            shape
+                        )
+                        .semantics { selected = isChosen }
+                        .clickable { Look.choose(context, mode) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (mode == DarkMode.SYSTEM) "Telefon" else mode.label,
+                        color = if (mode == DarkMode.LIGHT) Color(0xFF161A22) else Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Caption(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun Swatches(colors: List<ColorChoice>) {
+    val context = LocalContext.current
+    colors.chunked(6).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { choice ->
+                val isChosen = Look.color == choice
+                val shape = RoundedCornerShape(15.dp)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(shape)
+                        .background(fillBrush(choice))
+                        .border(
+                            3.dp,
+                            if (isChosen) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                            shape
+                        )
+                        .semantics {
+                            contentDescription = choice.name
+                            selected = isChosen
+                        }
+                        .clickable { Look.choose(context, choice) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HslSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    track: Brush,
+    onChange: (Float) -> Unit
+) {
+    val context = LocalContext.current
+    Column {
+        Caption(label)
+        Slider(
+            value = value.coerceIn(range),
+            onValueChange = onChange,
+            onValueChangeFinished = { Look.choose(context, Look.color) },
+            valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.onSurface),
+            track = {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(track)
+                )
+            },
+            modifier = Modifier.semantics { contentDescription = label }
+        )
+    }
+}

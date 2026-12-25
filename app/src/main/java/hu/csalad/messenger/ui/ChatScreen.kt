@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -41,14 +40,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,7 +55,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -113,7 +110,6 @@ import java.io.File
 private const val PAGE = 50
 private const val SEARCH_LIMIT = 1000
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -243,6 +239,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     }
 
     var selected by remember { mutableStateOf<Message?>(null) }
+    var showColors by remember { mutableStateOf(false) }
+    var showImages by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
     var isBusy by remember { mutableStateOf(false) }
 
@@ -265,64 +263,19 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    val search = query
-                    if (search != null) {
-                        OutlinedTextField(
-                            value = search,
-                            onValueChange = { query = it },
-                            placeholder = { Text("Keresés az üzenetekben") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val partner = members.firstOrNull { it.uid == other }
-                            if (partner != null) {
-                                Avatar(partner.name, memberColor(partner.uid), 36.dp, partner.photo)
-                                Spacer(Modifier.width(10.dp))
-                            }
-                            Column {
-                                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (status != null) {
-                                    Text(
-                                        status,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (typing.isNotEmpty()) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
+            ChatHeader(
+                title = title,
+                status = status,
+                isTyping = typing.isNotEmpty(),
+                partner = members.firstOrNull { it.uid == other },
+                isOnline = status == "Online",
+                search = query,
+                onSearch = { query = it },
+                onBack = { if (query != null) query = null else onBack() },
+                onCall = other?.let { uid ->
+                    { isVideo: Boolean -> context.startActivity(Calls.intent(context, uid, title, isVideo)) }
                 },
-                navigationIcon = {
-                    IconButton(onClick = { if (query != null) query = null else onBack() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Vissza")
-                    }
-                },
-                actions = {
-                    if (query == null) {
-                        if (other != null) {
-                            IconButton(onClick = {
-                                context.startActivity(Calls.intent(context, other, title, false))
-                            }) {
-                                Icon(Icons.Outlined.Call, contentDescription = "Hanghívás")
-                            }
-                            IconButton(onClick = {
-                                context.startActivity(Calls.intent(context, other, title, true))
-                            }) {
-                                Icon(Icons.Outlined.Videocam, contentDescription = "Videóhívás")
-                            }
-                        }
-                        IconButton(onClick = { pool = null; query = "" }) {
-                            Icon(Icons.Outlined.Search, contentDescription = "Keresés")
-                        }
-                    }
-                }
+                onColors = { showColors = true }
             )
         }
     ) { padding ->
@@ -349,28 +302,16 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 }
                 message?.takeIf { it.kind != Kind.DELETED }
             }
-            if (pinned.isNotEmpty() && query == null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .clickable {
-                            if (pinned.size == 1) jumpTo = pinned.first().id else showPins = true
-                        }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("📌", modifier = Modifier.padding(end = 10.dp))
-                    Text(
-                        previewText(pinned.first().kind, pinned.first().text),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (pinned.size > 1) {
-                        Text("+${pinned.size - 1}", color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+            if (query == null) {
+                ChatChips(
+                    pinned = pinned.firstOrNull()?.let { previewText(it.kind, it.text) },
+                    morePinned = (pinned.size - 1).coerceAtLeast(0),
+                    onPinned = {
+                        if (pinned.size == 1) jumpTo = pinned.first().id else showPins = true
+                    },
+                    onImages = { showImages = true },
+                    onSearch = { pool = null; query = "" }
+                )
             }
             if (showPins) {
                 AlertDialog(
@@ -422,8 +363,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                                     .align(Alignment.CenterHorizontally)
                                     .padding(vertical = 12.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
-                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
                         val seen = seenBy(message.createdAt, chat.readAt, message.sender)
@@ -575,6 +516,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             }
         )
     }
+    if (showColors) ColorSheet { showColors = false }
+    if (showImages) ChatImages(chatId, onOpen = { openImage = it }, onDismiss = { showImages = false })
     openImage?.let { message ->
         FullImage(chatId, message.id) { openImage = null }
     }
@@ -742,69 +685,83 @@ private fun Composer(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        Box {
-            IconButton(onClick = { isMenuOpen = true }, enabled = !isBusy) {
-                Icon(Icons.Outlined.Add, contentDescription = "Kép vagy hely küldése")
-            }
-            DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
-                DropdownMenuItem(text = { Text("Kép a galériából") }, onClick = {
-                    isMenuOpen = false
-                    gallery.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                })
-                DropdownMenuItem(text = { Text("Fényképezés") }, onClick = {
-                    isMenuOpen = false
-                    if (hasPermission(context, Manifest.permission.CAMERA)) takePhoto()
-                    else cameraPermission.launch(Manifest.permission.CAMERA)
-                })
-                DropdownMenuItem(text = { Text("Hol vagyok most") }, onClick = {
-                    isMenuOpen = false
-                    isAskingLocation = true
-                })
-            }
-        }
-        OutlinedTextField(
-            value = text,
-            onValueChange = {
-                text = it.take(4000)
-                val time = System.currentTimeMillis()
-                if (text.isBlank() && editing == null) {
-                    stopTyping()
-                } else if (editing == null && time - sentTypingAt > 4_000) {
-                    sentTypingAt = time
-                    Repo.setTyping(chatId, true)
-                }
-            },
-            placeholder = { Text("Üzenet") },
-            maxLines = 5,
-            shape = RoundedCornerShape(24.dp),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.weight(1f)
-        )
-        if (text.isBlank()) {
-            IconButton(enabled = !isBusy, onClick = {
-                if (hasPermission(context, Manifest.permission.RECORD_AUDIO)) startRecording()
-                else microphone.launch(Manifest.permission.RECORD_AUDIO)
-            }) {
-                Icon(Icons.Outlined.Mic, contentDescription = "Hangüzenet felvétele")
-            }
-        } else {
-            IconButton(enabled = text.isNotBlank(), onClick = {
-                stopTyping()
-                onText(text.trim())
-                // Szerkesztés után a vázlat tér vissza, azt nem szabad törölni
-                if (editing == null) text = ""
-            }) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.Send,
-                    contentDescription = "Küldés",
-                    tint = MaterialTheme.colorScheme.primary
+    // Egy koppintásos válaszok, amíg nem írsz semmit
+    if (banner == null && text.isBlank() && !isMenuOpen) {
+        QuickReplies(enabled = !isBusy, onSend = onText)
+    }
+    if (isMenuOpen) {
+        AttachTiles(
+            onGallery = {
+                isMenuOpen = false
+                gallery.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
+            },
+            onCamera = {
+                isMenuOpen = false
+                if (hasPermission(context, Manifest.permission.CAMERA)) takePhoto()
+                else cameraPermission.launch(Manifest.permission.CAMERA)
+            },
+            onLocation = {
+                isMenuOpen = false
+                isAskingLocation = true
+            }
+        )
+    }
+    BackHandler(enabled = isMenuOpen) { isMenuOpen = false }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 3.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(6.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            RoundButton(
+                icon = if (isMenuOpen) Icons.Outlined.Close else Icons.Outlined.Add,
+                label = "Kép vagy hely küldése",
+                isFilled = false,
+                enabled = !isBusy,
+                onClick = { isMenuOpen = !isMenuOpen }
+            )
+            TextField(
+                value = text,
+                onValueChange = {
+                    text = it.take(4000)
+                    val time = System.currentTimeMillis()
+                    if (text.isBlank() && editing == null) {
+                        stopTyping()
+                    } else if (editing == null && time - sentTypingAt > 4_000) {
+                        sentTypingAt = time
+                        Repo.setTyping(chatId, true)
+                    }
+                },
+                placeholder = { Text("Üzenet") },
+                maxLines = 5,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            if (text.isBlank()) {
+                RoundButton(Icons.Outlined.Mic, "Hangüzenet felvétele", isFilled = true, enabled = !isBusy) {
+                    if (hasPermission(context, Manifest.permission.RECORD_AUDIO)) startRecording()
+                    else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            } else {
+                RoundButton(Icons.AutoMirrored.Outlined.Send, "Küldés", isFilled = true) {
+                    stopTyping()
+                    onText(text.trim())
+                    // Szerkesztés után a vázlat tér vissza, azt nem szabad törölni
+                    if (editing == null) text = ""
+                }
             }
         }
     }

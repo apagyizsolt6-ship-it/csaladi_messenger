@@ -150,7 +150,7 @@ private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onCli
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            Avatar(row.title, row.color ?: MaterialTheme.colorScheme.primary, photo = row.photo)
+            Avatar(row.title, row.color ?: fillColor(), photo = row.photo)
             if (row.isOnline) {
                 Box(
                     Modifier

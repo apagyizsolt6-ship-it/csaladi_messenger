@@ -10,11 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Accent(val label: String) {
-    GREEN("Zöld"), BLUE("Kék"), PURPLE("Lila"), RED("Piros"), ORANGE("Narancs"), PINK("Rózsaszín")
+enum class DarkMode(val label: String) {
+    SYSTEM("Telefon szerint"), LIGHT("Világos"), DARK("Sötét"), BLACK("Fekete")
 }
-
-enum class DarkMode(val label: String) { SYSTEM("Telefon szerint"), LIGHT("Világos"), DARK("Sötét") }
 
 enum class Wallpaper(val label: String) {
     NONE("Sima"), TINT("Színes"), GRADIENT("Átmenet"), PHOTO("Saját kép")
@@ -24,7 +22,7 @@ enum class Wallpaper(val label: String) {
 object Look {
     private const val PREFS = "kinezet"
 
-    var accent by mutableStateOf(Accent.GREEN)
+    var color by mutableStateOf(DEFAULT_COLOR)
         private set
     var darkMode by mutableStateOf(DarkMode.SYSTEM)
         private set
@@ -41,17 +39,37 @@ object Look {
 
     fun load(context: Context) {
         val prefs = prefs(context)
-        accent = Accent.entries.firstOrNull { it.name == prefs.getString("accent", null) }
-            ?: Accent.GREEN
+        color = if (prefs.contains("hue")) {
+            val saved = ColorChoice(
+                "",
+                prefs.getFloat("hue", DEFAULT_COLOR.hue),
+                prefs.getFloat("sat", DEFAULT_COLOR.sat),
+                prefs.getFloat("lig", DEFAULT_COLOR.lig),
+                prefs.getFloat("hue2", -1f).takeIf { it >= 0f }
+            )
+            saved.copy(name = colorName(saved))
+        } else {
+            oldAccentColor(prefs.getString("accent", null))
+        }
         darkMode = DarkMode.entries.firstOrNull { it.name == prefs.getString("dark", null) }
             ?: DarkMode.SYSTEM
         wallpaper = Wallpaper.entries.firstOrNull { it.name == prefs.getString("wallpaper", null) }
             ?: Wallpaper.NONE
     }
 
-    fun choose(context: Context, value: Accent) {
-        accent = value
-        prefs(context).edit().putString("accent", value.name).apply()
+    /** Csúsztatás közben csak a képernyő frissül. */
+    fun preview(value: ColorChoice) {
+        color = value.copy(name = colorName(value))
+    }
+
+    fun choose(context: Context, value: ColorChoice) {
+        preview(value)
+        prefs(context).edit()
+            .putFloat("hue", value.hue)
+            .putFloat("sat", value.sat)
+            .putFloat("lig", value.lig)
+            .putFloat("hue2", value.hue2 ?: -1f)
+            .apply()
     }
 
     fun choose(context: Context, value: DarkMode) {

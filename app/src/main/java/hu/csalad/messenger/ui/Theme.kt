@@ -11,7 +11,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import hu.csalad.messenger.data.Accent
+import androidx.compose.ui.graphics.Brush
+import hu.csalad.messenger.data.ColorChoice
+import hu.csalad.messenger.data.hslArgb
+import hu.csalad.messenger.data.readableFill
 import hu.csalad.messenger.data.DarkMode
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Look
@@ -32,46 +35,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF0E6B5C),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFBFE8DC),
-    onPrimaryContainer = Color(0xFF05382F),
-    secondaryContainer = Color(0xFFD9EBE5),
-    onSecondaryContainer = Color(0xFF17332C),
-    background = Color(0xFFF7FAF8),
-    onBackground = Color(0xFF18211E),
-    surface = Color(0xFFF7FAF8),
-    onSurface = Color(0xFF18211E),
-    surfaceVariant = Color(0xFFE3EAE6),
-    onSurfaceVariant = Color(0xFF52605A),
-    surfaceContainer = Color(0xFFEDF2EF),
-    surfaceContainerHigh = Color(0xFFE6ECE9)
-)
-
-private val Dark = darkColorScheme(
-    primary = Color(0xFF7FD6C2),
-    onPrimary = Color(0xFF00382E),
-    primaryContainer = Color(0xFF145A4D),
-    onPrimaryContainer = Color(0xFFD2F5EA),
-    secondaryContainer = Color(0xFF24433B),
-    onSecondaryContainer = Color(0xFFD3E9E1),
-    background = Color(0xFF101614),
-    onBackground = Color(0xFFE2E9E5),
-    surface = Color(0xFF101614),
-    onSurface = Color(0xFFE2E9E5),
-    surfaceVariant = Color(0xFF29332F),
-    onSurfaceVariant = Color(0xFFA9B7B0),
-    surfaceContainer = Color(0xFF19211E),
-    surfaceContainerHigh = Color(0xFF222C28)
-)
-
 @Composable
 fun MessengerTheme(content: @Composable () -> Unit) {
     val isDark = when (Look.darkMode) {
         DarkMode.SYSTEM -> isSystemInDarkTheme()
         DarkMode.LIGHT -> false
-        DarkMode.DARK -> true
+        DarkMode.DARK, DarkMode.BLACK -> true
     }
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
@@ -84,64 +53,76 @@ fun MessengerTheme(content: @Composable () -> Unit) {
             }
         }
     }
-    MaterialTheme(colorScheme = scheme(Look.accent, isDark), content = content)
-}
-
-private class Tones(
-    val light: Color, val lightBox: Color, val onLightBox: Color,
-    val dark: Color, val darkBox: Color, val onDarkBox: Color
-)
-
-private fun tones(accent: Accent): Tones = when (accent) {
-    Accent.GREEN -> Tones(
-        Color(0xFF0E6B5C), Color(0xFFBFE8DC), Color(0xFF05382F),
-        Color(0xFF7FD6C2), Color(0xFF145A4D), Color(0xFFD2F5EA)
-    )
-    Accent.BLUE -> Tones(
-        Color(0xFF1F5FA8), Color(0xFFCFE3FA), Color(0xFF0B2F57),
-        Color(0xFF9CC7F5), Color(0xFF1D4C7E), Color(0xFFDCEBFC)
-    )
-    Accent.PURPLE -> Tones(
-        Color(0xFF6B45A6), Color(0xFFE6D9F8), Color(0xFF2E1656),
-        Color(0xFFCDB4F4), Color(0xFF503380), Color(0xFFEEE4FC)
-    )
-    Accent.RED -> Tones(
-        Color(0xFFA83232), Color(0xFFF9D6D3), Color(0xFF4A0E0E),
-        Color(0xFFF5ABA5), Color(0xFF7D2626), Color(0xFFFCE1DF)
-    )
-    Accent.ORANGE -> Tones(
-        Color(0xFF9A5200), Color(0xFFFFDDB8), Color(0xFF3D1F00),
-        Color(0xFFFFBA75), Color(0xFF704000), Color(0xFFFFE6CC)
-    )
-    Accent.PINK -> Tones(
-        Color(0xFFA83A68), Color(0xFFFAD5E3), Color(0xFF4A0C27),
-        Color(0xFFF5A9C6), Color(0xFF7C2A4C), Color(0xFFFCE1EB)
+    MaterialTheme(
+        colorScheme = scheme(Look.color, isDark, Look.darkMode == DarkMode.BLACK),
+        content = content
     )
 }
 
-private fun scheme(accent: Accent, isDark: Boolean): ColorScheme {
-    val tones = tones(accent)
+private fun hsl(h: Float, s: Float, l: Float) = Color(hslArgb(h, s, l))
+
+private fun scheme(choice: ColorChoice, isDark: Boolean, isBlack: Boolean): ColorScheme {
+    val h = choice.hue
+    // A nagyon fakó (szürkés) színeknél a háttér is maradjon fakó
+    val s = choice.sat
+    fun tint(amount: Float) = minOf(amount, s)
     return if (isDark) {
-        Dark.copy(
-            primary = tones.dark,
-            onPrimary = Color(0xFF10201C),
-            primaryContainer = tones.darkBox,
-            onPrimaryContainer = tones.onDarkBox,
-            secondaryContainer = tones.darkBox,
-            onSecondaryContainer = tones.onDarkBox
+        val background = if (isBlack) Color.Black else hsl(h, tint(0.22f), 0.08f)
+        val card = hsl(h, tint(0.18f), if (isBlack) 0.11f else 0.14f)
+        val box = hsl(h, tint(0.35f), 0.20f)
+        darkColorScheme(
+            primary = hsl(h, s, 0.80f),
+            onPrimary = hsl(h, tint(0.5f), 0.10f),
+            primaryContainer = box,
+            onPrimaryContainer = hsl(h, s, 0.90f),
+            secondaryContainer = box,
+            onSecondaryContainer = hsl(h, s, 0.90f),
+            background = background,
+            onBackground = Color(0xFFF2F4F8),
+            surface = background,
+            onSurface = Color(0xFFF2F4F8),
+            surfaceVariant = hsl(h, tint(0.18f), 0.22f),
+            onSurfaceVariant = Color(0xFFA8B0BF),
+            surfaceContainerLow = card,
+            surfaceContainer = card,
+            surfaceContainerHigh = card,
+            surfaceContainerHighest = hsl(h, tint(0.18f), 0.18f),
+            outlineVariant = hsl(h, tint(0.18f), 0.24f)
         )
     } else {
-        Light.copy(
-            primary = tones.light,
-            primaryContainer = tones.lightBox,
-            onPrimaryContainer = tones.onLightBox,
-            secondaryContainer = tones.lightBox,
-            onSecondaryContainer = tones.onLightBox
+        val background = hsl(h, tint(0.35f), 0.96f)
+        val box = hsl(h, tint(0.60f), 0.92f)
+        lightColorScheme(
+            primary = Color(readableFill(h, s, minOf(choice.lig, 0.32f))),
+            onPrimary = Color.White,
+            primaryContainer = box,
+            onPrimaryContainer = hsl(h, s, 0.16f),
+            secondaryContainer = box,
+            onSecondaryContainer = hsl(h, s, 0.16f),
+            background = background,
+            onBackground = Color(0xFF161A22),
+            surface = background,
+            onSurface = Color(0xFF161A22),
+            surfaceVariant = hsl(h, tint(0.30f), 0.90f),
+            onSurfaceVariant = Color(0xFF555D6E),
+            surfaceContainerLow = Color.White,
+            surfaceContainer = Color.White,
+            surfaceContainerHigh = Color.White,
+            surfaceContainerHighest = hsl(h, tint(0.30f), 0.93f),
+            outlineVariant = hsl(h, tint(0.25f), 0.86f)
         )
     }
 }
 
-fun accentColor(accent: Accent): Color = tones(accent).light
+/** A választott szín kitöltésként (gombok, saját buborék); fehér betű olvasható rajta. */
+fun fillColor(choice: ColorChoice = Look.color): Color =
+    Color(readableFill(choice.hue, choice.sat, choice.lig))
+
+fun fillBrush(choice: ColorChoice = Look.color): Brush {
+    val first = fillColor(choice)
+    val second = choice.hue2?.let { Color(readableFill(it, choice.sat, choice.lig)) } ?: first
+    return Brush.linearGradient(listOf(first, second))
+}
 
 private val memberColors = listOf(
     Color(0xFFB4472E), Color(0xFF2E6DB4), Color(0xFF7A4FA3), Color(0xFF3F7D33),

@@ -2,6 +2,7 @@ package hu.csalad.messenger.ui
 
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,7 +43,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -91,8 +97,16 @@ fun MessageBubble(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val background = if (isMine) colors.primaryContainer else colors.surfaceContainerHigh
-    val foreground = if (isMine) colors.onPrimaryContainer else colors.onSurface
+    // A saját buborék a választott színt (vagy átmenetet) kapja, fehér betűvel
+    val background: Brush = if (isMine) fillBrush() else SolidColor(colors.surfaceContainer)
+    val foreground = if (isMine) Color.White else colors.onSurface
+    val muted = if (isMine) Color.White.copy(alpha = 0.85f) else colors.onSurfaceVariant
+    val shape = RoundedCornerShape(
+        topStart = 22.dp,
+        topEnd = 22.dp,
+        bottomStart = if (isMine) 22.dp else 6.dp,
+        bottomEnd = if (isMine) 6.dp else 22.dp
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -110,12 +124,13 @@ fun MessageBubble(
         Column(
             modifier = Modifier
                 .widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .shadow(if (isMine) 0.dp else 1.dp, shape)
+                .clip(shape)
                 .background(background)
                 .border(
-                    2.dp,
-                    if (isHighlighted) colors.primary else Color.Transparent,
-                    RoundedCornerShape(18.dp)
+                    3.dp,
+                    if (isHighlighted) colors.onSurface else Color.Transparent,
+                    shape
                 )
                 .combinedClickable(
                     onClick = {
@@ -136,8 +151,11 @@ fun MessageBubble(
                 Column(
                     modifier = Modifier
                         .padding(start = 8.dp, end = 8.dp, top = 8.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.surface.copy(alpha = 0.6f))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (isMine) Color.Black.copy(alpha = 0.2f)
+                            else colors.surfaceContainerHighest
+                        )
                         .clickable(onClick = onQuoteClick)
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
@@ -146,12 +164,12 @@ fun MessageBubble(
                             quotedName,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.primary
+                            color = if (isMine) Color.White else colors.primary
                         )
                     }
                     Text(
                         quoted?.let { previewText(it.kind, it.text) } ?: "Korábbi üzenet",
-                        color = colors.onSurfaceVariant,
+                        color = muted,
                         fontSize = 13.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -160,15 +178,17 @@ fun MessageBubble(
             }
             when (message.kind) {
                 Kind.TEXT -> Text(message.text, color = foreground, modifier = inset)
-                Kind.IMAGE -> ChatImage(chatId, message.id)
-                Kind.AUDIO -> VoiceRow(chatId, message, player, foreground)
+                Kind.IMAGE -> Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
+                    ChatImage(chatId, message.id)
+                }
+                Kind.AUDIO -> VoiceRow(chatId, message, player, isMine)
                 Kind.LOCATION -> Column(modifier = inset) {
                     Text("📍 Itt vagyok", color = foreground, fontWeight = FontWeight.SemiBold)
                     Text("Koppints a térképhez", color = foreground, fontSize = 13.sp)
                 }
                 Kind.DELETED -> Text(
                     "Törölt üzenet",
-                    color = colors.onSurfaceVariant,
+                    color = muted,
                     fontStyle = FontStyle.Italic,
                     modifier = inset
                 )
@@ -186,7 +206,7 @@ fun MessageBubble(
                     else -> " ✓"
                 },
                 fontSize = 11.sp,
-                color = foreground.copy(alpha = 0.7f),
+                color = muted,
                 modifier = Modifier
                     .align(Alignment.End)
                     .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp)
@@ -200,7 +220,8 @@ fun MessageBubble(
                 modifier = Modifier
                     .padding(top = 2.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceVariant)
+                    .background(colors.surfaceContainer)
+                    .border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp))
                     .clickable(onClick = onLongPress)
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
@@ -257,15 +278,22 @@ private fun ChatImage(chatId: String, messageId: String) {
 }
 
 @Composable
-private fun VoiceRow(chatId: String, message: Message, player: VoicePlayer, color: Color) {
+private fun VoiceRow(chatId: String, message: Message, player: VoicePlayer, isMine: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isPlaying = player.playingId == message.id
+    val colors = MaterialTheme.colorScheme
+    val color = if (isMine) Color.White else colors.onSurface
     Row(
-        modifier = Modifier.padding(start = 4.dp, end = 16.dp, top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        IconButton(onClick = {
+        IconButton(
+            modifier = Modifier
+                .size(44.dp)
+                .background(if (isMine) Color.White else colors.primaryContainer, CircleShape),
+            onClick = {
             scope.launch {
                 try {
                     player.toggle(message.id, Repo.loadMedia(context, chatId, message.id))
@@ -277,14 +305,33 @@ private fun VoiceRow(chatId: String, message: Message, player: VoicePlayer, colo
                     ).show()
                 }
             }
-        }) {
+            }
+        ) {
             Icon(
                 if (isPlaying) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
                 contentDescription = if (isPlaying) "Leállítás" else "Lejátszás",
-                tint = color
+                tint = if (isMine) fillColor() else colors.onPrimaryContainer
             )
         }
-        Text("Hangüzenet · ${durationLabel(message.durationMs)}", color = color)
+        // Díszítő hullámforma; minden üzenetnél ugyanaz marad
+        Canvas(Modifier.size(width = 130.dp, height = 28.dp)) {
+            val bars = 22
+            val step = size.width / bars
+            val seed = message.id.hashCode()
+            repeat(bars) { index ->
+                val level = 0.2f + 0.8f * (Math.floorMod(seed * 31 + index * index * 17 + index * 7, 11) / 10f)
+                val x = step * index + step / 2
+                val half = size.height * level / 2
+                drawLine(
+                    color,
+                    Offset(x, size.height / 2 - half),
+                    Offset(x, size.height / 2 + half),
+                    strokeWidth = 3.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        Text(durationLabel(message.durationMs), color = color, fontSize = 13.sp)
     }
 }
 
