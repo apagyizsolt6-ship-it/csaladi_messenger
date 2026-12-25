@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "70411544191",
+    "project_id": "csaladi-messenger",
+    "storage_bucket": "csaladi-messenger.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:70411544191:android:e14719d7f53c5c513a814a",
+        "android_client_info": {
+          "package_name": "hu.csalad.messenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-Uh8m5PRQODCBZQW-bDW6fZ2imAo5dJo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
