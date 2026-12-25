@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -20,6 +21,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import hu.csalad.messenger.R
 import hu.csalad.messenger.data.Repo
+import hu.csalad.messenger.service.AlertPrefs
 import hu.csalad.messenger.service.Notifier
 
 /** A futó hívás és a bejövő hívás értesítése. */
@@ -55,16 +57,34 @@ object Calls {
         .putExtra(EXTRA_INCOMING, isIncoming)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /**
+     * Az értesítési csatorna hangja utólag nem írható át, ezért minden csengőhang
+     * külön csatornát kap, a régit pedig törli.
+     */
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, "Hívások", NotificationManager.IMPORTANCE_HIGH)
+        val chosen = AlertPrefs.ringtone(context)
+        val id = channelId(chosen)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.notificationChannels
+            .filter { it.id.startsWith(CHANNEL) && it.id != id }
+            .forEach { manager.deleteNotificationChannel(it.id) }
+        val channel = NotificationChannel(id, "Hívások", NotificationManager.IMPORTANCE_HIGH)
+        val sound = when {
+            chosen == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            chosen.isEmpty() -> null
+            else -> Uri.parse(chosen)
+        }
         channel.setSound(
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            sound,
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
         )
         channel.enableVibration(true)
         channel.vibrationPattern = longArrayOf(0, 800, 600, 800)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        manager.createNotificationChannel(channel)
     }
+
+    private fun channelId(ringtone: String?) =
+        if (ringtone == null) CHANNEL else "${CHANNEL}_${ringtone.hashCode()}"
 
     /** A háttérszolgáltatás hívja minden változásnál. */
     @SuppressLint("MissingPermission")
@@ -87,7 +107,7 @@ object Calls {
         val decline = PendingIntent.getBroadcast(
             context, 12, Intent(context, DeclineReceiver::class.java), flags
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val notification = NotificationCompat.Builder(context, channelId(AlertPrefs.ringtone(context)))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(name)
             .setContentText(if (call.isVideo) "Bejövő videóhívás" else "Bejövő hívás")

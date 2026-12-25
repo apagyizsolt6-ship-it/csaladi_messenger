@@ -18,6 +18,11 @@ enum class Wallpaper(val label: String) {
     NONE("Sima"), TINT("Színes"), GRADIENT("Átmenet"), PARTNER("Profilkép"), PHOTO("Saját kép")
 }
 
+enum class TextSize(val label: String, val scale: Float) {
+    TINY("Apró", 0.8f), SMALL("Kicsi", 0.9f), NORMAL("Közepes", 1f),
+    LARGE("Nagy", 1.15f), HUGE("Óriás", 1.3f)
+}
+
 /** A kinézet beállításai; csak ezen a telefonon érvényesek. */
 object Look {
     private const val PREFS = "kinezet"
@@ -30,6 +35,9 @@ object Look {
     var darkMode by mutableStateOf(DarkMode.SYSTEM)
         private set
     var wallpaper by mutableStateOf(Wallpaper.NONE)
+        private set
+
+    var textSize by mutableStateOf(TextSize.NORMAL)
         private set
 
     /** A saját háttérkép, ha van kiválasztva. */
@@ -59,6 +67,13 @@ object Look {
             ?: DarkMode.SYSTEM
         wallpaper = Wallpaper.entries.firstOrNull { it.name == prefs.getString("wallpaper", null) }
             ?: Wallpaper.NONE
+        textSize = TextSize.entries.firstOrNull { it.name == prefs.getString("text", null) }
+            ?: TextSize.NORMAL
+    }
+
+    fun choose(context: Context, value: TextSize) {
+        textSize = value
+        prefs(context).edit().putString("text", value.name).apply()
     }
 
     /** Csúsztatás közben csak a képernyő frissül. */

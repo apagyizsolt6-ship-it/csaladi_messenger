@@ -101,6 +101,7 @@ import hu.csalad.messenger.data.dateOf
 import hu.csalad.messenger.data.dayLabel
 import hu.csalad.messenger.data.durationLabel
 import hu.csalad.messenger.data.otherMember
+import hu.csalad.messenger.data.endsRun
 import hu.csalad.messenger.data.needsTimeHeader
 import hu.csalad.messenger.data.readHeads
 import java.time.LocalDate
@@ -405,6 +406,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                                 chatId == FAMILY_CHAT && message.sender != me &&
                                     (hasHeader || older?.sender != message.sender)
                             },
+                            author = members.firstOrNull { it.uid == message.sender },
+                            showAvatar = endsRun(message, messages.getOrNull(index - 1)),
                             readers = heads[message.id].orEmpty()
                                 .mapNotNull { uid -> members.firstOrNull { it.uid == uid } },
                             player = player,

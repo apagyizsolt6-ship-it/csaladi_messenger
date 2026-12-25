@@ -1,1 +1,1 @@
-Messenger-szerű újítások: húzás a válaszhoz, dupla koppintás szívhez, új hosszú nyomás menü továbbítással, gyorsabb hangüzenet, koppintható linkek, ugrás az aljára, gépelés-pontok; a gyorsválaszok a „+” menübe kerültek.
+Profilkép az üzenetek mellett mindkét oldalon, ötféle betűméret, nyitható-csukható beállítások, választható csengőhang, „Ne zavarj” idő és akkumulátor-beállítás.

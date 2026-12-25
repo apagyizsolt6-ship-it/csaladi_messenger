@@ -34,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,9 +61,15 @@ fun MessengerTheme(content: @Composable () -> Unit) {
     }
     MaterialTheme(
         colorScheme = if (Look.premium) premiumScheme
-        else scheme(Look.color, isDark, Look.darkMode == DarkMode.BLACK),
-        content = content
-    )
+        else scheme(Look.color, isDark, Look.darkMode == DarkMode.BLACK)
+    ) {
+        // A választott betűméret a telefon saját beállítására szorzódik rá
+        val density = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, density.fontScale * Look.textSize.scale),
+            content = content
+        )
+    }
 }
 
 private fun hsl(h: Float, s: Float, l: Float) = Color(hslArgb(h, s, l))

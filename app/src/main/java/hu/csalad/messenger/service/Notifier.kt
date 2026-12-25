@@ -23,7 +23,7 @@ object Notifier {
     const val EXTRA_CHAT = "chatId"
     const val KEY_REPLY = "valasz"
     const val SERVICE_ID = 1
-    private const val MESSAGES = "uzenetek"
+    const val MESSAGES = "uzenetek"
     private const val SERVICE = "kapcsolat"
     private const val PREFS = "ertesitesek"
 
@@ -79,6 +79,8 @@ object Notifier {
                     .setAutoCancel(true)
                     .setContentIntent(openIntent(context, chat.id))
                     .addAction(replyAction(context, chat.id))
+                    // Csendes időben is megjelenik, csak nem ad hangot és nem rezeg
+                    .setSilent(AlertPrefs.isQuietNow(context))
                     .build()
             )
             prefs.edit().putLong(chat.id, chat.lastAt).apply()

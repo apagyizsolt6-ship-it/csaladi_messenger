@@ -69,6 +69,7 @@ fun ColorSheet(onDismiss: () -> Unit) {
                 Button(onClick = onDismiss) { Text("Kész") }
             }
             ColorScale()
+            Text("Csevegés háttere", style = MaterialTheme.typography.titleMedium)
             WallpaperPicker()
         }
     }

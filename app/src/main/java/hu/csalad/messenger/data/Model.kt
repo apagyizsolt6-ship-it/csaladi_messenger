@@ -157,6 +157,18 @@ private const val TIME_GAP_MS = 15 * 60_000L
 fun needsTimeHeader(older: Long?, createdAt: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
     older == null || createdAt - older >= TIME_GAP_MS || dateOf(older, zone) != dateOf(createdAt, zone)
 
+/** Egy küldő egymás utáni üzenetei közül az utolsó; ez mellé kerül a profilképe. */
+fun endsRun(
+    message: Message,
+    newer: Message?,
+    zone: ZoneId = ZoneId.systemDefault()
+): Boolean = newer == null || newer.sender != message.sender ||
+    needsTimeHeader(message.createdAt, newer.createdAt, zone)
+
+/** Beleesik-e a percben megadott időpont a csendes időbe; az átnyúlhat éjfélen. */
+fun isQuiet(now: Int, from: Int, to: Int): Boolean =
+    if (from <= to) now >= from && now < to else now >= from || now < to
+
 /**
  * Melyik üzenet alá kerüljön valakinek a feje: a legújabb alá, amit már látott.
  * A [messages] a legújabbal kezdődik. Ha az a saját üzenete, nem kell jelölni.

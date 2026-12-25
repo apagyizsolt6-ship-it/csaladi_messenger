@@ -107,6 +107,8 @@ fun MessageBubble(
     chatId: String,
     isMine: Boolean,
     senderName: String?,
+    author: Member?,
+    showAvatar: Boolean,
     readers: List<Member>,
     player: VoicePlayer,
     onLongPress: () -> Unit,
@@ -164,101 +166,124 @@ fun MessageBubble(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp)
+                modifier = Modifier.padding(start = 46.dp, top = 6.dp, bottom = 2.dp)
             )
         }
-        Column(
-            modifier = Modifier
-                .widthIn(max = 270.dp)
-                .shadow(if (isMine) 0.dp else 1.dp, shape)
-                .clip(shape)
-                .background(background)
-                .border(
-                    3.dp,
-                    if (isHighlighted) colors.onSurface else Color.Transparent,
-                    shape
-                )
-                .combinedClickable(
-                    onClick = {
-                        when (message.kind) {
-                            Kind.TEXT -> showTime = !showTime
-                            Kind.IMAGE -> onOpenImage()
-                            Kind.LOCATION -> {
-                                val lat = message.lat
-                                val lng = message.lng
-                                if (lat != null && lng != null) openMap(context, lat, lng)
-                            }
-                        }
-                    },
-                    onDoubleClick = { if (message.kind != Kind.DELETED) onDoubleTap() },
-                    onLongClick = { if (message.kind != Kind.DELETED) onLongPress() }
-                )
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val inset = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-            if (message.replyTo != null && message.kind != Kind.DELETED) {
-                Column(
-                    modifier = Modifier
-                        .padding(start = 8.dp, end = 8.dp, top = 8.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (isMine) Color.Black.copy(alpha = 0.2f)
-                            else colors.surfaceContainerHighest
-                        )
-                        .clickable(onClick = onQuoteClick)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    if (quoted != null) {
+            if (!isMine) {
+                Box(Modifier.size(28.dp)) {
+                    if (showAvatar) {
+                        val name = author?.name ?: "?"
+                        Avatar(name, memberColor(message.sender), 28.dp, author?.photo, ring = false)
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 260.dp)
+                    .shadow(if (isMine) 0.dp else 1.dp, shape)
+                    .clip(shape)
+                    .background(background)
+                    .border(
+                        3.dp,
+                        if (isHighlighted) colors.onSurface else Color.Transparent,
+                        shape
+                    )
+                    .combinedClickable(
+                        onClick = {
+                            when (message.kind) {
+                                Kind.TEXT -> showTime = !showTime
+                                Kind.IMAGE -> onOpenImage()
+                                Kind.LOCATION -> {
+                                    val lat = message.lat
+                                    val lng = message.lng
+                                    if (lat != null && lng != null) openMap(context, lat, lng)
+                                }
+                            }
+                        },
+                        onDoubleClick = { if (message.kind != Kind.DELETED) onDoubleTap() },
+                        onLongClick = { if (message.kind != Kind.DELETED) onLongPress() }
+                    )
+            ) {
+                val inset = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                if (message.replyTo != null && message.kind != Kind.DELETED) {
+                    Column(
+                        modifier = Modifier
+                            .padding(start = 8.dp, end = 8.dp, top = 8.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (isMine) Color.Black.copy(alpha = 0.2f)
+                                else colors.surfaceContainerHighest
+                            )
+                            .clickable(onClick = onQuoteClick)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        if (quoted != null) {
+                            Text(
+                                quotedName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isMine) onFill() else colors.primary
+                            )
+                        }
                         Text(
-                            quotedName,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isMine) onFill() else colors.primary
+                            quoted?.let { previewText(it.kind, it.text) } ?: "Korábbi üzenet",
+                            color = muted,
+                            fontSize = 13.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        quoted?.let { previewText(it.kind, it.text) } ?: "Korábbi üzenet",
+                }
+                when (message.kind) {
+                    Kind.TEXT -> Text(
+                        linked(message.text),
+                        color = foreground,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        modifier = inset
+                    )
+                    Kind.IMAGE -> Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
+                        ChatImage(chatId, message.id)
+                    }
+                    Kind.AUDIO -> VoiceRow(chatId, message, player, isMine)
+                    Kind.LOCATION -> Column(modifier = inset) {
+                        Text("📍 Itt vagyok", color = foreground, fontWeight = FontWeight.SemiBold)
+                        Text("Koppints a térképhez", color = foreground, fontSize = 13.sp)
+                    }
+                    Kind.DELETED -> Text(
+                        "Törölt üzenet",
                         color = muted,
-                        fontSize = 13.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        fontStyle = FontStyle.Italic,
+                        modifier = inset
+                    )
+                    else -> Text(
+                        "Ezt az üzenetet csak az app újabb verziója tudja megmutatni.",
+                        color = foreground,
+                        modifier = inset
                     )
                 }
             }
-            when (message.kind) {
-                Kind.TEXT -> Text(
-                    linked(message.text),
-                    color = foreground,
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    modifier = inset
-                )
-                Kind.IMAGE -> Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
-                    ChatImage(chatId, message.id)
+            if (isMine) {
+                Box(Modifier.size(28.dp)) {
+                    if (showAvatar) {
+                        val name = author?.name ?: "?"
+                        Avatar(name, memberColor(message.sender), 28.dp, author?.photo, ring = false)
+                    }
                 }
-                Kind.AUDIO -> VoiceRow(chatId, message, player, isMine)
-                Kind.LOCATION -> Column(modifier = inset) {
-                    Text("📍 Itt vagyok", color = foreground, fontWeight = FontWeight.SemiBold)
-                    Text("Koppints a térképhez", color = foreground, fontSize = 13.sp)
-                }
-                Kind.DELETED -> Text(
-                    "Törölt üzenet",
-                    color = muted,
-                    fontStyle = FontStyle.Italic,
-                    modifier = inset
-                )
-                else -> Text(
-                    "Ezt az üzenetet csak az app újabb verziója tudja megmutatni.",
-                    color = foreground,
-                    modifier = inset
-                )
             }
         }
+        // A reakció és a jelzések a buborékhoz igazodnak, nem a képhez
+        val indent = Modifier.padding(start = if (isMine) 0.dp else 34.dp, end = if (isMine) 34.dp else 0.dp)
         if (message.reactions.isNotEmpty()) {
             Text(
                 reactionCounts(message.reactions)
                     .joinToString("  ") { (emoji, count) -> if (count > 1) "$emoji $count" else emoji },
                 fontSize = 14.sp,
-                modifier = Modifier
+                modifier = indent
                     .padding(top = 2.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(colors.surfaceContainer)
@@ -278,7 +303,7 @@ fun MessageBubble(
                 note,
                 fontSize = 11.sp,
                 color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                modifier = indent.padding(horizontal = 8.dp)
             )
         }
         if (readers.isNotEmpty()) {

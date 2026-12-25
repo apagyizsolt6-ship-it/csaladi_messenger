@@ -6,6 +6,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
@@ -16,15 +18,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import hu.csalad.messenger.data.TextSize
 import hu.csalad.messenger.data.Look
 import hu.csalad.messenger.data.Wallpaper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LookSettings() {
-    ColorScale()
-    WallpaperPicker()
+fun TextSizePicker() {
+    val context = LocalContext.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextSize.entries.forEach { size ->
+            FilterChip(
+                selected = Look.textSize == size,
+                onClick = { Look.choose(context, size) },
+                label = { Text(size.label) }
+            )
+        }
+    }
+    Text("Így fognak kinézni az üzenetek.", fontSize = 15.sp)
 }
 
 @Composable
@@ -47,7 +61,6 @@ fun WallpaperPicker() {
         }
     }
 
-    Text("Csevegés háttere", style = MaterialTheme.typography.titleMedium)
     ChipRow {
         Wallpaper.entries.forEach { wallpaper ->
             FilterChip(
