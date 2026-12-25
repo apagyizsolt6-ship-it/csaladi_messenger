@@ -76,6 +76,23 @@ class VoicePlayer {
     var playingId by mutableStateOf<String?>(null)
         private set
 
+    /** Lejátszási sebesség: 1×, 1,5× vagy 2×. */
+    var speed by mutableStateOf(1f)
+        private set
+
+    fun nextSpeed() {
+        speed = when (speed) {
+            1f -> 1.5f
+            1.5f -> 2f
+            else -> 1f
+        }
+        player?.let { applySpeed(it) }
+    }
+
+    private fun applySpeed(target: MediaPlayer) {
+        runCatching { target.playbackParams = target.playbackParams.setSpeed(speed) }
+    }
+
     fun toggle(id: String, file: File) {
         val wasPlaying = playingId == id
         stop()

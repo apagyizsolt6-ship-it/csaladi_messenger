@@ -239,34 +239,42 @@ private fun Chip(text: String, isStrong: Boolean = false, enabled: Boolean = tru
 private val QUICK_REPLIES = listOf("Hazaértem", "Indulok", "Szeretlek")
 
 @Composable
-fun QuickReplies(enabled: Boolean, onSend: (String) -> Unit) {
+private fun QuickReplies(onSend: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        QUICK_REPLIES.forEach { reply -> Chip(reply, enabled = enabled) { onSend(reply) } }
+        QUICK_REPLIES.forEach { reply -> Chip(reply, isStrong = true) { onSend(reply) } }
     }
 }
 
 /** A „+” gomb csempéi. */
 @Composable
-fun AttachTiles(onGallery: () -> Unit, onCamera: () -> Unit, onLocation: () -> Unit) {
+fun AttachTiles(
+    onQuickReply: ((String) -> Unit)?,
+    onGallery: () -> Unit,
+    onCamera: () -> Unit,
+    onLocation: () -> Unit
+) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 3.dp
     ) {
-        Row(
-            modifier = Modifier.padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Tile("Galéria", Icons.Outlined.Image, Modifier.weight(1f), onGallery)
-            Tile("Kamera", Icons.Outlined.PhotoCamera, Modifier.weight(1f), onCamera)
-            Tile("Hol vagyok", Icons.Outlined.LocationOn, Modifier.weight(1f), onLocation)
+        Column {
+            if (onQuickReply != null) QuickReplies(onQuickReply)
+            Row(
+                modifier = Modifier.padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Tile("Galéria", Icons.Outlined.Image, Modifier.weight(1f), onGallery)
+                Tile("Kamera", Icons.Outlined.PhotoCamera, Modifier.weight(1f), onCamera)
+                Tile("Hol vagyok", Icons.Outlined.LocationOn, Modifier.weight(1f), onLocation)
+            }
         }
     }
 }

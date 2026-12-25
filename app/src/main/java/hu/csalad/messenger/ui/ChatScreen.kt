@@ -719,12 +719,13 @@ private fun Composer(
         }
     }
 
-    // Egy koppintásos válaszok, amíg nem írsz semmit
-    if (banner == null && text.isBlank() && !isMenuOpen) {
-        QuickReplies(enabled = !isBusy, onSend = onText)
-    }
     if (isMenuOpen) {
         AttachTiles(
+            // Szerkesztés közben nincs gyorsválasz, mert az a régi üzenetet írná felül
+            onQuickReply = if (editing != null) null else { reply ->
+                isMenuOpen = false
+                onText(reply)
+            },
             onGallery = {
                 isMenuOpen = false
                 gallery.launch(
