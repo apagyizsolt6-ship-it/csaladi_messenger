@@ -23,6 +23,10 @@ android {
         targetSdk = 35
         versionCode = versionMajor * 10_000 + versionMinor * 100 + versionPatch
         versionName = appVersion
+        // A telefonokon futó két processzortípus elég; így kisebb az APK
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
         // A beépített frissítő innen tudja, melyik repó kiadásait nézze
         buildConfigField(
             "String", "GITHUB_REPO", "\"${System.getenv("GITHUB_REPOSITORY").orEmpty()}\""
@@ -83,6 +87,9 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+
+    // Hang- és videóhívás
+    implementation("io.getstream:stream-webrtc-android:1.3.9")
 
     testImplementation("junit:junit:4.13.2")
 }

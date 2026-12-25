@@ -37,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,14 +56,17 @@ import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.directChatId
 import hu.csalad.messenger.data.listTimeLabel
+import hu.csalad.messenger.data.presenceLabel
 import hu.csalad.messenger.service.Notifier
+import kotlinx.coroutines.delay
 
 private data class ChatItem(
     val chatId: String,
     val title: String,
     val color: Color?,
     val chat: Chat,
-    val photo: ByteArray? = null
+    val photo: ByteArray? = null,
+    val isOnline: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,10 +82,21 @@ fun ChatListScreen(
     val names = members.associate { it.uid to it.name }
     val byId = chats.associateBy { it.id }
 
+    val presenceFlow = remember { Repo.allPresenceFlow() }
+    val presence by presenceFlow.collectAsStateWithLifecycle(emptyMap())
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(presence) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(10_000)
+        }
+    }
+
     // Akivel még nem beszéltél, ő is ott van a listában
     val direct = members.filter { it.uid != me }.map { member ->
         val id = directChatId(me, member.uid)
-        ChatItem(id, member.name, memberColor(member.uid), byId[id] ?: Chat(id), member.photo)
+        ChatItem(id, member.name, memberColor(member.uid), byId[id] ?: Chat(id), member.photo,
+            presenceLabel(presence[member.uid], now) == "Online")
     }.sortedByDescending { it.chat.lastAt }
     val rows = listOf(ChatItem(FAMILY_CHAT, "Család", null, byId[FAMILY_CHAT] ?: Chat(FAMILY_CHAT))) + direct
 
@@ -134,7 +149,18 @@ private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Avatar(row.title, row.color ?: MaterialTheme.colorScheme.primary, photo = row.photo)
+        Box(contentAlignment = Alignment.BottomEnd) {
+            Avatar(row.title, row.color ?: MaterialTheme.colorScheme.primary, photo = row.photo)
+            if (row.isOnline) {
+                Box(
+                    Modifier
+                        .size(15.dp)
+                        .background(MaterialTheme.colorScheme.background, CircleShape)
+                        .padding(2.dp)
+                        .background(Color(0xFF2EBD59), CircleShape)
+                )
+            }
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 row.title,

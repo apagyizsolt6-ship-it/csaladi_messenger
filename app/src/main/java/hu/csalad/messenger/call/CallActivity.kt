@@ -1,0 +1,318 @@
+package hu.csalad.messenger.call
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CallEnd
+import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.VideocamOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import hu.csalad.messenger.data.durationLabel
+import hu.csalad.messenger.ui.Avatar
+import hu.csalad.messenger.ui.memberColor
+import kotlinx.coroutines.delay
+import org.webrtc.SurfaceViewRenderer
+import org.webrtc.VideoTrack
+
+class CallActivity : ComponentActivity() {
+    private var session by mutableStateOf<CallSession?>(null)
+    private var name by mutableStateOf("")
+    private var proximity: PowerManager.WakeLock? = null
+    private var onGranted: (() -> Unit)? = null
+
+    private val permissions = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val active = session ?: return@registerForActivityResult
+        if (hasPermissions(active.isVideo)) {
+            onGranted?.invoke()
+        } else {
+            Toast.makeText(
+                this, "A híváshoz engedély kell a mikrofonhoz és a kamerához.", Toast.LENGTH_LONG
+            ).show()
+            active.hangUp()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        handle(intent)
+        setContent {
+            val active = session
+            if (active != null) {
+                BackHandler { moveTaskToBack(true) }
+                CallScreen(
+                    session = active,
+                    name = name,
+                    onAccept = { withPermissions(active) { begin(active) { active.accept() } } },
+                    onClose = { finish() }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent) {
+        val running = Calls.session?.takeIf { it.phase != Phase.FINISHED }
+        val peer = intent.getStringExtra(Calls.EXTRA_PEER)
+        intent.getStringExtra(Calls.EXTRA_NAME)?.let { if (running == null || running.peer == peer) name = it }
+        val wantsAccept = intent.getBooleanExtra(Calls.EXTRA_ACCEPT, false)
+        val active = running ?: run {
+            if (peer == null) {
+                finish()
+                return
+            }
+            val isIncoming = intent.getBooleanExtra(Calls.EXTRA_INCOMING, false)
+            val created = CallSession(
+                applicationContext,
+                peer,
+                intent.getBooleanExtra(Calls.EXTRA_VIDEO, false),
+                isIncoming,
+                intent.getStringExtra(Calls.EXTRA_CALL_ID).orEmpty()
+            )
+            Calls.session = created
+            session = created
+            if (!isIncoming) withPermissions(created) { begin(created) { created.start() } }
+            created
+        }
+        session = active
+        if (wantsAccept && active.phase == Phase.INCOMING) {
+            Calls.stopRinging(this)
+            withPermissions(active) { begin(active) { active.accept() } }
+        }
+    }
+
+    private fun begin(active: CallSession, action: () -> Unit) {
+        Calls.stopRinging(this)
+        CallService.start(this, active.isVideo)
+        if (!active.isVideo) holdProximity()
+        action()
+    }
+
+    private fun needed(isVideo: Boolean) =
+        if (isVideo) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        else arrayOf(Manifest.permission.RECORD_AUDIO)
+
+    private fun hasPermissions(isVideo: Boolean) = needed(isVideo).all {
+        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun withPermissions(active: CallSession, action: () -> Unit) {
+        if (hasPermissions(active.isVideo)) {
+            action()
+        } else {
+            onGranted = action
+            permissions.launch(needed(active.isVideo))
+        }
+    }
+
+    /** Hanghívásnál a fülhöz emelve elsötétül a képernyő. */
+    private fun holdProximity() {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+        proximity = power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "csalad:hivas")
+            .apply { acquire(3 * 60 * 60 * 1000L) }
+    }
+
+    private fun releaseProximity() {
+        proximity?.let { if (it.isHeld) it.release() }
+        proximity = null
+    }
+
+    fun ended() {
+        releaseProximity()
+        CallService.stop(this)
+        Calls.stopRinging(this)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            session?.hangUp()
+            ended()
+        }
+        releaseProximity()
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun CallActivity.CallScreen(
+    session: CallSession,
+    name: String,
+    onAccept: () -> Unit,
+    onClose: () -> Unit
+) {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(session) {
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            delay(500)
+        }
+    }
+    LaunchedEffect(session.phase) {
+        if (session.phase == Phase.FINISHED) {
+            ended()
+            delay(2_000)
+            onClose()
+        }
+    }
+    val status = when (session.phase) {
+        Phase.INCOMING -> if (session.isVideo) "Bejövő videóhívás" else "Bejövő hívás"
+        Phase.RINGING -> "Csörög…"
+        Phase.CONNECTING -> "Kapcsolódás…"
+        Phase.CONNECTED -> durationLabel(now - session.connectedAt)
+        Phase.FINISHED -> session.message
+    }
+    val remote = session.remoteVideo
+    val local = session.localVideo
+
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF101614))) {
+        if (remote != null) {
+            Video(session, remote, Modifier.fillMaxSize(), isOverlay = false, isMirrored = false)
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (remote == null) {
+                Box(modifier = Modifier.padding(top = 64.dp, bottom = 20.dp)) {
+                    Avatar(name, memberColor(session.peer), 112.dp)
+                }
+            }
+            Text(name, color = Color.White, fontSize = 28.sp)
+            Text(status, color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
+                if (local != null && session.isCameraOn) {
+                    Video(
+                        session, local,
+                        Modifier.padding(bottom = 16.dp).size(width = 110.dp, height = 160.dp),
+                        isOverlay = true, isMirrored = true
+                    )
+                }
+            }
+            when (session.phase) {
+                Phase.INCOMING -> Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    RoundButton(Icons.Outlined.CallEnd, "Elutasítás", Color(0xFFD32F2F)) { session.hangUp() }
+                    RoundButton(Icons.Outlined.Call, "Fogadás", Color(0xFF2E7D32), onAccept)
+                }
+                Phase.FINISHED -> Unit
+                else -> Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    val off = Color(0x66FFFFFF)
+                    val on = Color(0x26FFFFFF)
+                    RoundButton(
+                        if (session.isMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                        "Némítás", if (session.isMuted) off else on
+                    ) { session.toggleMute() }
+                    RoundButton(
+                        Icons.AutoMirrored.Outlined.VolumeUp,
+                        "Kihangosítás", if (session.isSpeaker) off else on
+                    ) { session.toggleSpeaker() }
+                    if (session.isVideo) {
+                        RoundButton(
+                            if (session.isCameraOn) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff,
+                            "Kamera", if (session.isCameraOn) on else off
+                        ) { session.toggleCamera() }
+                        RoundButton(Icons.Outlined.Cameraswitch, "Kameraváltás", on) {
+                            session.switchCamera()
+                        }
+                    }
+                    RoundButton(Icons.Outlined.CallEnd, "Letétel", Color(0xFFD32F2F)) { session.hangUp() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(60.dp).background(color, CircleShape)) {
+        Icon(icon, contentDescription = label, tint = Color.White)
+    }
+}
+
+@Composable
+private fun Video(
+    session: CallSession,
+    track: VideoTrack,
+    modifier: Modifier,
+    isOverlay: Boolean,
+    isMirrored: Boolean
+) {
+    key(track) {
+        AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                SurfaceViewRenderer(context).apply {
+                    init(session.egl.eglBaseContext, null)
+                    setMirror(isMirrored)
+                    setZOrderMediaOverlay(isOverlay)
+                    track.addSink(this)
+                }
+            },
+            onRelease = { view ->
+                // A hívás végén a sáv már megszűnhetett
+                runCatching { track.removeSink(view) }
+                view.release()
+            }
+        )
+    }
+}

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -335,14 +337,19 @@ fun MessageActions(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     onReply: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    isPinned: Boolean,
+    onPin: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Bezárás") } },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -367,6 +374,7 @@ fun MessageActions(
                     Text("$emoji  ${if (uid == me) "Te" else names[uid] ?: "Volt tag"}")
                 }
                 TextButton(onClick = onReply) { Text("Válasz") }
+                TextButton(onClick = onPin) { Text(if (isPinned) "Kitűzés levétele" else "Kitűzés") }
                 if (message.sender == me && message.kind == Kind.TEXT) {
                     TextButton(onClick = onEdit) { Text("Szerkesztés") }
                 }

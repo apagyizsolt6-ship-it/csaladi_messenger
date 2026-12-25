@@ -1,0 +1,170 @@
+package hu.csalad.messenger.call
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import hu.csalad.messenger.R
+import hu.csalad.messenger.data.Repo
+import hu.csalad.messenger.service.Notifier
+
+/** A futó hívás és a bejövő hívás értesítése. */
+object Calls {
+    const val EXTRA_PEER = "peer"
+    const val EXTRA_NAME = "name"
+    const val EXTRA_VIDEO = "video"
+    const val EXTRA_CALL_ID = "callId"
+    const val EXTRA_INCOMING = "incoming"
+    const val EXTRA_ACCEPT = "accept"
+
+    private const val CHANNEL = "hivasok"
+    private const val TAG = "hivas"
+    private const val ID = 2
+
+    /** A képernyőtől függetlenül él, amíg a hívás tart. */
+    var session: CallSession? = null
+
+    private var rungFor: String? = null
+
+    fun intent(
+        context: Context,
+        peer: String,
+        name: String,
+        isVideo: Boolean,
+        callId: String = "",
+        isIncoming: Boolean = false
+    ): Intent = Intent(context, CallActivity::class.java)
+        .putExtra(EXTRA_PEER, peer)
+        .putExtra(EXTRA_NAME, name)
+        .putExtra(EXTRA_VIDEO, isVideo)
+        .putExtra(EXTRA_CALL_ID, callId)
+        .putExtra(EXTRA_INCOMING, isIncoming)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun createChannel(context: Context) {
+        val channel = NotificationChannel(CHANNEL, "Hívások", NotificationManager.IMPORTANCE_HIGH)
+        channel.setSound(
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
+        )
+        channel.enableVibration(true)
+        channel.vibrationPattern = longArrayOf(0, 800, 600, 800)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    /** A háttérszolgáltatás hívja minden változásnál. */
+    @SuppressLint("MissingPermission")
+    fun onIncoming(context: Context, call: CallDoc?, names: Map<String, String>) {
+        if (call == null || !call.isRinging()) {
+            stopRinging(context)
+            return
+        }
+        if (call.callId == rungFor || session?.phase?.let { it != Phase.FINISHED } == true) return
+        rungFor = call.callId
+        if (!Notifier.canNotify(context)) return
+
+        val name = names[call.caller] ?: "Családtag"
+        val screen = intent(context, call.caller, name, call.isVideo, call.callId, isIncoming = true)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val open = PendingIntent.getActivity(context, 10, screen, flags)
+        val accept = PendingIntent.getActivity(
+            context, 11, Intent(screen).putExtra(EXTRA_ACCEPT, true), flags
+        )
+        val decline = PendingIntent.getBroadcast(
+            context, 12, Intent(context, DeclineReceiver::class.java), flags
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(name)
+            .setContentText(if (call.isVideo) "Bejövő videóhívás" else "Bejövő hívás")
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setTimeoutAfter(45_000)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .addAction(R.drawable.ic_notification, "Elutasítás", decline)
+            .addAction(R.drawable.ic_notification, "Fogadás", accept)
+            .build()
+        // Amíg nem reagál valaki, ismétlődjön a csengőhang
+        notification.flags = notification.flags or android.app.Notification.FLAG_INSISTENT
+        NotificationManagerCompat.from(context).notify(TAG, ID, notification)
+    }
+
+    fun stopRinging(context: Context) {
+        NotificationManagerCompat.from(context).cancel(TAG, ID)
+    }
+}
+
+class DeclineReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Calls.stopRinging(context)
+        val me = Repo.uid ?: return
+        val active = Calls.session
+        if (active != null && active.phase == Phase.INCOMING) active.hangUp() else Signaling.end(me)
+    }
+}
+
+/** Hívás közben ez engedi, hogy a mikrofon és a kamera háttérben is működjön. */
+class CallService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val isVideo = intent?.getBooleanExtra(Calls.EXTRA_VIDEO, false) == true
+        val back = PendingIntent.getActivity(
+            this, 13,
+            Intent(this, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, "kapcsolat")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Hívás folyamatban")
+            .setContentText("Koppints a visszatéréshez")
+            .setContentIntent(back)
+            .setOngoing(true)
+            .build()
+        try {
+            val type = if (Build.VERSION.SDK_INT >= 30) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    if (isVideo) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, 3, notification, type)
+        } catch (e: Exception) {
+            Log.w("CallService", "Nem indítható", e)
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    companion object {
+        fun start(context: Context, isVideo: Boolean) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, CallService::class.java).putExtra(Calls.EXTRA_VIDEO, isVideo)
+                )
+            }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, CallService::class.java))
+        }
+    }
+}

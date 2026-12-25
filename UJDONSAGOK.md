@@ -1,1 +1,4 @@
-Az "éppen ír…" jelzés a beíró sor fölött is látszik, és érthetőbb a jogosultsági hibaüzenet.
+Újdonságok:
+- Hang- és videóhívás a kettes csevegésekben
+- Üzenetek kitűzése
+- Zöld pötty a listában az online családtagoknál

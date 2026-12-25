@@ -15,6 +15,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import hu.csalad.messenger.call.Calls
+import hu.csalad.messenger.call.Signaling
 import hu.csalad.messenger.data.Repo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,7 @@ import java.util.concurrent.TimeUnit
 class MessageService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
+    private var callJob: Job? = null
     private var watchedUid: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -69,6 +72,14 @@ class MessageService : Service() {
                     chats to members.associate { it.uid to it.name }
                 }.collect { (chats, names) ->
                     Notifier.handle(this@MessageService, me, chats, names)
+                }
+            }
+            callJob?.cancel()
+            callJob = scope.launch(Dispatchers.Main) {
+                combine(Signaling.incoming(me), Repo.membersFlow()) { call, members ->
+                    call to members.associate { it.uid to it.name }
+                }.collect { (call, names) ->
+                    Calls.onIncoming(this@MessageService, call, names)
                 }
             }
         }

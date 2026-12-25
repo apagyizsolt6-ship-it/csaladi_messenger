@@ -149,6 +149,38 @@ object Repo {
             )
         }
 
+    /** Minden családtag elérhetősége, a lista zöld pöttyeihez. */
+    fun allPresenceFlow(): Flow<Map<String, Presence>> =
+        db.collection("presence").live().map { snapshot ->
+            snapshot.documents.associate {
+                it.id to Presence(
+                    it.getBoolean("online") == true,
+                    it.getTimestamp("lastSeen", ServerTimestampBehavior.ESTIMATE).toMillis()
+                )
+            }
+        }
+
+    /** A kitűzött üzenetek azonosítói, a legutóbb kitűzött elöl. */
+    fun pinsFlow(chatId: String): Flow<List<String>> =
+        chatDoc(chatId).collection("pins").live().map { snapshot ->
+            snapshot.documents
+                .sortedByDescending {
+                    it.getTimestamp("at", ServerTimestampBehavior.ESTIMATE).toMillis()
+                }
+                .map { it.id }
+        }
+
+    fun setPinned(chatId: String, messageId: String, pinned: Boolean, onError: (String) -> Unit) {
+        val me = uid ?: return
+        val doc = chatDoc(chatId).collection("pins").document(messageId)
+        val task = if (pinned) {
+            doc.set(mapOf("by" to me, "at" to FieldValue.serverTimestamp()))
+        } else {
+            doc.delete()
+        }
+        task.addOnFailureListener { onError(describe(it)) }
+    }
+
     fun setTyping(chatId: String, typing: Boolean) {
         val me = uid ?: return
         val doc = chatDoc(chatId).collection("typing").document(me)

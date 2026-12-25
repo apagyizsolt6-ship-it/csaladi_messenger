@@ -63,6 +63,39 @@ service cloud.firestore {
         && request.resource.data.lastSeen == request.time;
     }
 
+    // Hívás: a hívott fél nevén; itt csak a kapcsolódás adatai vannak
+    match /calls/{callee} {
+      allow get: if isMember()
+        && (callee == me() || resource == null || resource.data.caller == me());
+      // Új hívás: csak ha nincs élő hívás ezen a néven
+      allow create: if isMember() && callee != me()
+        && request.resource.data.caller == me() && callOk();
+      allow update: if isMember() && (
+        ((callee == me() || resource.data.caller == me())
+          && request.resource.data.caller == resource.data.caller && callOk())
+        || (callee != me() && request.resource.data.caller == me() && callOk()
+          && (resource.data.state == 'ended'
+            || resource.data.at < request.time - duration.value(90, 's')))
+      );
+
+      function callOk() {
+        return request.resource.data.keys()
+            .hasOnly(['callId', 'caller', 'video', 'state', 'offer', 'answer', 'at'])
+          && request.resource.data.state in ['ringing', 'accepted', 'ended']
+          && request.resource.data.at == request.time;
+      }
+
+      match /candidates/{candidateId} {
+        function inCall() {
+          return isMember() && (callee == me()
+            || get(/databases/$(database)/documents/calls/$(callee)).data.caller == me());
+        }
+        allow read: if inCall() || (isMember() && resource.data.from == me());
+        allow create: if inCall() && request.resource.data.from == me();
+        allow delete: if isMember() && resource.data.from == me();
+      }
+    }
+
     match /chats/{chatId} {
       function membersOk() {
         return chatId == 'csalad'
@@ -94,6 +127,15 @@ service cloud.firestore {
               || (resource.data.lastSender == me()
                 && request.resource.data.lastAt == resource.data.lastAt)))
         );
+
+      match /pins/{messageId} {
+        allow read: if inChat(chatId);
+        allow create, update: if inChat(chatId)
+          && request.resource.data.keys().hasOnly(['by', 'at'])
+          && request.resource.data.by == me()
+          && request.resource.data.at == request.time;
+        allow delete: if inChat(chatId);
+      }
 
       match /typing/{uid} {
         allow read: if inChat(chatId);

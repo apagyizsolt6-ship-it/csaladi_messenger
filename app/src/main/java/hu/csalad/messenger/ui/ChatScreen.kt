@@ -41,6 +41,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.AlertDialog
@@ -78,6 +80,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hu.csalad.messenger.call.Calls
 import hu.csalad.messenger.data.Chat
 import hu.csalad.messenger.data.CurrentLocation
 import hu.csalad.messenger.data.FAMILY_CHAT
@@ -165,6 +168,9 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
         else -> members.joinToString { if (it.uid == me) "te" else it.name }
     }
 
+    val pinsFlow = remember(chatId) { Repo.pinsFlow(chatId) }
+    val pins by pinsFlow.collectAsStateWithLifecycle(emptyList())
+    var showPins by remember { mutableStateOf(false) }
     var query by remember(chatId) { mutableStateOf<String?>(null) }
     var pool by remember(chatId) { mutableStateOf<List<Message>?>(null) }
     var jumpTo by remember(chatId) { mutableStateOf<String?>(null) }
@@ -300,6 +306,18 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 },
                 actions = {
                     if (query == null) {
+                        if (other != null) {
+                            IconButton(onClick = {
+                                context.startActivity(Calls.intent(context, other, title, false))
+                            }) {
+                                Icon(Icons.Outlined.Call, contentDescription = "Hanghívás")
+                            }
+                            IconButton(onClick = {
+                                context.startActivity(Calls.intent(context, other, title, true))
+                            }) {
+                                Icon(Icons.Outlined.Videocam, contentDescription = "Videóhívás")
+                            }
+                        }
                         IconButton(onClick = { pool = null; query = "" }) {
                             Icon(Icons.Outlined.Search, contentDescription = "Keresés")
                         }
@@ -315,6 +333,71 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 .consumeWindowInsets(padding)
                 .imePadding()
         ) {
+            // A kitűzött üzenetek adatai; ami nincs betöltve, azt külön lekéri
+            val pinned = pins.mapNotNull { id ->
+                val message = messages.firstOrNull { it.id == id } ?: quotes[id]
+                if (message == null) {
+                    LaunchedEffect(id) {
+                        try {
+                            Repo.fetchMessage(chatId, id)?.let { quotes[id] = it }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // Most nem érhető el, a következő megnyitáskor újra
+                        }
+                    }
+                }
+                message?.takeIf { it.kind != Kind.DELETED }
+            }
+            if (pinned.isNotEmpty() && query == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable {
+                            if (pinned.size == 1) jumpTo = pinned.first().id else showPins = true
+                        }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("📌", modifier = Modifier.padding(end = 10.dp))
+                    Text(
+                        previewText(pinned.first().kind, pinned.first().text),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (pinned.size > 1) {
+                        Text("+${pinned.size - 1}", color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            if (showPins) {
+                AlertDialog(
+                    onDismissRequest = { showPins = false },
+                    title = { Text("Kitűzött üzenetek") },
+                    confirmButton = { TextButton(onClick = { showPins = false }) { Text("Bezárás") } },
+                    text = {
+                        LazyColumn {
+                            items(pinned, key = { it.id }) { message ->
+                                Text(
+                                    "${authorName(message.sender, me, names)}: " +
+                                        previewText(message.kind, message.text),
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            showPins = false
+                                            jumpTo = message.id
+                                        }
+                                        .padding(vertical = 10.dp)
+                                )
+                            }
+                        }
+                    }
+                )
+            }
             val lastOwn = messages.firstOrNull { it.sender == me && it.kind != Kind.DELETED }?.id
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             ChatBackground()
@@ -484,6 +567,11 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 replying = null
                 editing = message
                 selected = null
+            },
+            isPinned = message.id in pins,
+            onPin = {
+                Repo.setPinned(chatId, message.id, message.id !in pins, ::toast)
+                selected = null
             }
         )
     }
@@ -582,6 +670,16 @@ private fun Composer(
     val camera = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { isTaken -> cameraUri?.let { if (isTaken) onImage(Uri.parse(it)) } }
+    fun takePhoto() {
+        val uri = newCameraUri(context)
+        cameraUri = uri.toString()
+        runCatching { camera.launch(uri) }.onFailure { toast("Nem található kamera app.") }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) takePhoto() else toast("A fényképezéshez engedélyezd a kamerát.")
+    }
     val microphone = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -661,10 +759,8 @@ private fun Composer(
                 })
                 DropdownMenuItem(text = { Text("Fényképezés") }, onClick = {
                     isMenuOpen = false
-                    val uri = newCameraUri(context)
-                    cameraUri = uri.toString()
-                    runCatching { camera.launch(uri) }
-                        .onFailure { toast("Nem található kamera app.") }
+                    if (hasPermission(context, Manifest.permission.CAMERA)) takePhoto()
+                    else cameraPermission.launch(Manifest.permission.CAMERA)
                 })
                 DropdownMenuItem(text = { Text("Hol vagyok most") }, onClick = {
                     isMenuOpen = false
