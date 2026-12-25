@@ -57,7 +57,13 @@ import hu.csalad.messenger.data.directChatId
 import hu.csalad.messenger.data.listTimeLabel
 import hu.csalad.messenger.service.Notifier
 
-private data class ChatItem(val chatId: String, val title: String, val color: Color?, val chat: Chat)
+private data class ChatItem(
+    val chatId: String,
+    val title: String,
+    val color: Color?,
+    val chat: Chat,
+    val photo: ByteArray? = null
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,7 +81,7 @@ fun ChatListScreen(
     // Akivel még nem beszéltél, ő is ott van a listában
     val direct = members.filter { it.uid != me }.map { member ->
         val id = directChatId(me, member.uid)
-        ChatItem(id, member.name, memberColor(member.uid), byId[id] ?: Chat(id))
+        ChatItem(id, member.name, memberColor(member.uid), byId[id] ?: Chat(id), member.photo)
     }.sortedByDescending { it.chat.lastAt }
     val rows = listOf(ChatItem(FAMILY_CHAT, "Család", null, byId[FAMILY_CHAT] ?: Chat(FAMILY_CHAT))) + direct
 
@@ -128,7 +134,7 @@ private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Avatar(row.title, row.color ?: Color(0xFF0E6B5C))
+        Avatar(row.title, row.color ?: MaterialTheme.colorScheme.primary, photo = row.photo)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 row.title,

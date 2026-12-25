@@ -99,7 +99,7 @@ object Repo {
 
     fun membersFlow(): Flow<List<Member>> = membersCol.live().map { snapshot ->
         snapshot.documents
-            .map { Member(it.id, it.getString("name").orEmpty()) }
+            .map { Member(it.id, it.getString("name").orEmpty(), it.getBlob("photo")?.toBytes()) }
             .sortedBy { it.name.lowercase() }
     }
 
@@ -125,6 +125,43 @@ object Repo {
     suspend fun rename(name: String) {
         membersCol.document(requireUid()).update("name", name).await()
     }
+
+    /** A null törli a profilképet. */
+    suspend fun setPhoto(jpeg: ByteArray?) {
+        val value: Any = jpeg?.let { Blob.fromBytes(it) } ?: FieldValue.delete()
+        membersCol.document(requireUid()).update("photo", value).await()
+    }
+
+    // ---- Elérhetőség és gépelés ----
+
+    fun setOnline(online: Boolean) {
+        val me = uid ?: return
+        db.collection("presence").document(me)
+            .set(mapOf("online" to online, "lastSeen" to FieldValue.serverTimestamp()))
+    }
+
+    fun presenceFlow(uid: String): Flow<Presence?> =
+        db.collection("presence").document(uid).live().map { doc ->
+            if (!doc.exists()) null
+            else Presence(
+                doc.getBoolean("online") == true,
+                doc.getTimestamp("lastSeen", ServerTimestampBehavior.ESTIMATE).toMillis()
+            )
+        }
+
+    fun setTyping(chatId: String, typing: Boolean) {
+        val me = uid ?: return
+        val doc = chatDoc(chatId).collection("typing").document(me)
+        if (typing) doc.set(mapOf("at" to FieldValue.serverTimestamp())) else doc.delete()
+    }
+
+    /** Ki mikor jelzett utoljára gépelést. */
+    fun typingFlow(chatId: String): Flow<Map<String, Long>> =
+        chatDoc(chatId).collection("typing").live().map { snapshot ->
+            snapshot.documents.associate {
+                it.id to it.getTimestamp("at", ServerTimestampBehavior.ESTIMATE).toMillis()
+            }
+        }
 
     /** A kód is cserélődik, különben a kizárt tag a régivel visszaléphetne. */
     suspend fun removeMember(uid: String) {
@@ -166,13 +203,52 @@ object Repo {
             .live(MetadataChanges.INCLUDE)
             .map { snapshot -> snapshot.documents.map { it.toMessage() } }
 
+    suspend fun fetchMessage(chatId: String, messageId: String): Message? {
+        val doc = messagesCol(chatId).document(messageId).get().await()
+        return if (doc.exists()) doc.toMessage() else null
+    }
+
+    /** Kereséshez: a legutóbbi üzenetek egyszeri lekérése. */
+    suspend fun recentMessages(chatId: String, limit: Int): List<Message> =
+        messagesCol(chatId)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limit.toLong())
+            .get().await()
+            .documents.map { it.toMessage() }
+
+    fun editMessage(
+        chatId: String,
+        messageId: String,
+        text: String,
+        isLast: Boolean,
+        onError: (String) -> Unit
+    ) {
+        db.runBatch { batch ->
+            batch.update(
+                messagesCol(chatId).document(messageId),
+                mapOf("text" to text, "editedAt" to FieldValue.serverTimestamp())
+            )
+            if (isLast) {
+                batch.update(chatDoc(chatId), "lastText", previewText(Kind.TEXT, text))
+            }
+        }.addOnFailureListener { onError(describe(it)) }
+    }
+
     fun markRead(chatId: String) {
         val me = uid ?: return
         chatDoc(chatId).update(FieldPath.of("readAt", me), FieldValue.serverTimestamp())
     }
 
-    fun sendText(chatId: String, text: String, onError: (String) -> Unit) =
-        send(chatId, Kind.TEXT, text, onError = onError)
+    fun sendText(
+        chatId: String,
+        text: String,
+        replyTo: String? = null,
+        onError: (String) -> Unit
+    ) = send(
+        chatId, Kind.TEXT, text,
+        if (replyTo == null) emptyMap() else mapOf("replyTo" to replyTo),
+        onError = onError
+    )
 
     fun sendLocation(chatId: String, lat: Double, lng: Double, onError: (String) -> Unit) =
         send(chatId, Kind.LOCATION, "", mapOf("lat" to lat, "lng" to lng), onError = onError)
@@ -321,7 +397,9 @@ object Repo {
             durationMs = getLong("durationMs") ?: 0,
             createdAt = getTimestamp("createdAt", ServerTimestampBehavior.ESTIMATE).toMillis(),
             reactions = reactionMap.entries.associate { "${it.key}" to "${it.value}" },
-            isPending = metadata.hasPendingWrites()
+            isPending = metadata.hasPendingWrites(),
+            replyTo = getString("replyTo"),
+            isEdited = contains("editedAt")
         )
     }
 

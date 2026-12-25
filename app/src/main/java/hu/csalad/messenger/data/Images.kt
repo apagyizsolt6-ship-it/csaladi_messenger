@@ -52,6 +52,19 @@ object Images {
         result
     }
 
+    /** Négyzetes, kicsi profilkép, hogy elférjen a tag adatai között. */
+    suspend fun avatar(context: Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+        val full = compress(context, uri)
+        val bitmap = decode(full, 512) ?: throw IOException("A kép nem olvasható.")
+        val side = minOf(bitmap.width, bitmap.height)
+        val square = Bitmap.createBitmap(
+            bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side
+        )
+        jpeg(Bitmap.createScaledBitmap(square, 256, 256, true), 80)
+    }
+
+    fun fromBytes(bytes: ByteArray): Bitmap? = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+
     suspend fun load(file: File, maxSide: Int): Bitmap = withContext(Dispatchers.IO) {
         decode(file.readBytes(), maxSide) ?: throw IOException("Sérült kép.")
     }

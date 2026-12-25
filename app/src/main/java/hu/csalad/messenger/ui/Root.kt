@@ -23,7 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import hu.csalad.messenger.data.Membership
 import hu.csalad.messenger.data.Repo
@@ -89,6 +92,20 @@ private fun Home(
     val members by membersFlow.collectAsStateWithLifecycle(emptyList())
 
     LaunchedEffect(me) { MessageService.enable(context) }
+    // Amíg az app látszik, percenként jelzi, hogy itt vagy
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(me, owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                while (true) {
+                    Repo.setOnline(true)
+                    delay(60_000)
+                }
+            } finally {
+                Repo.setOnline(false)
+            }
+        }
+    }
     LaunchedEffect(requestedChat) {
         if (requestedChat != null) {
             screen = requestedChat

@@ -2,6 +2,9 @@ package hu.csalad.messenger.ui
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.csalad.messenger.BuildConfig
+import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.displayCode
@@ -76,6 +80,14 @@ fun SettingsScreen(
         }
     }
 
+    val avatarPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            run("Profilkép elmentve") { Repo.setPhoto(Images.avatar(context, uri)) }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -97,6 +109,26 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val self = members.firstOrNull { it.uid == me }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Avatar(savedName, memberColor(me), 72.dp, self?.photo)
+                Column {
+                    TextButton(onClick = {
+                        avatarPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }) { Text("Profilkép választása") }
+                    if (self?.photo != null) {
+                        TextButton(onClick = {
+                            run("Profilkép törölve") { Repo.setPhoto(null) }
+                        }) { Text("Profilkép törlése") }
+                    }
+                }
+            }
+
             Text("Neved", style = MaterialTheme.typography.titleMedium)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -115,6 +147,9 @@ fun SettingsScreen(
                     Text("Mentés")
                 }
             }
+
+            HorizontalDivider()
+            LookSettings()
 
             HorizontalDivider()
             Text("Meghívókód", style = MaterialTheme.typography.titleMedium)
@@ -154,7 +189,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Avatar(member.name, memberColor(member.uid), 36.dp)
+                    Avatar(member.name, memberColor(member.uid), 36.dp, member.photo)
                     Text(
                         if (member.uid == me) "${member.name} (te)" else member.name,
                         modifier = Modifier.weight(1f)
@@ -208,6 +243,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     isLeaving = false
                     MessageService.disable(context)
+                    Repo.setOnline(false)
                     scope.launch { Repo.signOut(context) }
                 }) { Text("Kijelentkezés") }
             },

@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import hu.csalad.messenger.MainActivity
 import hu.csalad.messenger.R
@@ -20,6 +21,7 @@ import hu.csalad.messenger.data.FAMILY_CHAT
 
 object Notifier {
     const val EXTRA_CHAT = "chatId"
+    const val KEY_REPLY = "valasz"
     const val SERVICE_ID = 1
     private const val MESSAGES = "uzenetek"
     private const val SERVICE = "kapcsolat"
@@ -76,10 +78,28 @@ object Notifier {
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setAutoCancel(true)
                     .setContentIntent(openIntent(context, chat.id))
+                    .addAction(replyAction(context, chat.id))
                     .build()
             )
             prefs.edit().putLong(chat.id, chat.lastAt).apply()
         }
+    }
+
+    private fun replyAction(context: Context, chatId: String): NotificationCompat.Action {
+        val input = RemoteInput.Builder(KEY_REPLY).setLabel("Válasz").build()
+        // A rendszernek bele kell tudnia írni a begépelt szöveget, ezért módosítható
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val intent = PendingIntent.getBroadcast(
+            context,
+            chatId.hashCode(),
+            Intent(context, ReplyReceiver::class.java).putExtra(EXTRA_CHAT, chatId),
+            flags
+        )
+        return NotificationCompat.Action.Builder(R.drawable.ic_notification, "Válasz", intent)
+            .addRemoteInput(input)
+            .setAllowGeneratedReplies(false)
+            .build()
     }
 
     fun canNotify(context: Context): Boolean =

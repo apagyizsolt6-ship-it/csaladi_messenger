@@ -1,1 +1,6 @@
-Első verzió: családi és kettes csevegés, képek, hangüzenet, reakciók, olvasva jelzés és egyszeri helyküldés.
+Újdonságok:
+- Válasz egy adott üzenetre
+- "Éppen ír…" és "Online" jelzés
+- Válasz közvetlenül az értesítésből
+- Üzenet szerkesztése és keresés
+- Profilkép, csevegés-háttér, saját szín és sötét mód

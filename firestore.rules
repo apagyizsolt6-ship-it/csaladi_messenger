@@ -44,11 +44,23 @@ service cloud.firestore {
         && request.resource.data.code
           == getAfter(/databases/$(database)/documents/config/family).data.code;
       allow update: if isMember() && uid == me()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'photo'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 30;
+        && request.resource.data.name.size() <= 30
+        && (!('photo' in request.resource.data)
+          || (request.resource.data.photo is bytes
+            && request.resource.data.photo.size() <= 100000));
       allow delete: if isOwner() && uid != me();
+    }
+
+    // Online jelzés: mindenki csak a sajátját írhatja
+    match /presence/{uid} {
+      allow read: if isMember();
+      allow create, update: if isMember() && uid == me()
+        && request.resource.data.keys().hasOnly(['online', 'lastSeen'])
+        && request.resource.data.online is bool
+        && request.resource.data.lastSeen == request.time;
     }
 
     match /chats/{chatId} {
@@ -83,11 +95,21 @@ service cloud.firestore {
                 && request.resource.data.lastAt == resource.data.lastAt)))
         );
 
+      match /typing/{uid} {
+        allow read: if inChat(chatId);
+        allow create, update: if inChat(chatId) && uid == me()
+          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at == request.time;
+        allow delete: if inChat(chatId) && uid == me();
+      }
+
       match /messages/{messageId} {
         allow read: if inChat(chatId);
         allow create: if inChat(chatId)
           && request.resource.data.keys().hasOnly(
-            ['sender', 'kind', 'text', 'createdAt', 'reactions', 'lat', 'lng', 'durationMs'])
+            ['sender', 'kind', 'text', 'createdAt', 'reactions', 'lat', 'lng', 'durationMs', 'replyTo'])
+          && request.resource.data.get('replyTo', '') is string
+          && request.resource.data.get('replyTo', '').size() <= 40
           && request.resource.data.sender == me()
           && request.resource.data.createdAt == request.time
           && request.resource.data.kind in ['text', 'image', 'audio', 'location']
@@ -101,6 +123,14 @@ service cloud.firestore {
             && request.resource.data.reactions.diff(resource.data.reactions)
               .affectedKeys().hasOnly([me()])
             && request.resource.data.reactions.get(me(), '').size() <= 16)
+          // Saját szöveges üzenet szerkesztése
+          || (resource.data.sender == me() && resource.data.kind == 'text'
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['text', 'editedAt'])
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 4000
+            && request.resource.data.editedAt == request.time)
           // Saját üzenet törlése
           || (resource.data.sender == me()
             && request.resource.data.diff(resource.data).affectedKeys()

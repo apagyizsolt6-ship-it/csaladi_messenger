@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -61,6 +63,7 @@ import hu.csalad.messenger.data.Message
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.VoicePlayer
 import hu.csalad.messenger.data.durationLabel
+import hu.csalad.messenger.data.previewText
 import hu.csalad.messenger.data.reactionCounts
 import hu.csalad.messenger.data.timeLabel
 import kotlinx.coroutines.CancellationException
@@ -78,7 +81,11 @@ fun MessageBubble(
     seenText: String?,
     player: VoicePlayer,
     onLongPress: () -> Unit,
-    onOpenImage: () -> Unit
+    onOpenImage: () -> Unit,
+    quoted: Message? = null,
+    quotedName: String = "",
+    onQuoteClick: () -> Unit = {},
+    isHighlighted: Boolean = false
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -103,6 +110,11 @@ fun MessageBubble(
                 .widthIn(max = 300.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(background)
+                .border(
+                    2.dp,
+                    if (isHighlighted) colors.primary else Color.Transparent,
+                    RoundedCornerShape(18.dp)
+                )
                 .combinedClickable(
                     onClick = {
                         when (message.kind) {
@@ -118,6 +130,32 @@ fun MessageBubble(
                 )
         ) {
             val inset = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            if (message.replyTo != null && message.kind != Kind.DELETED) {
+                Column(
+                    modifier = Modifier
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surface.copy(alpha = 0.6f))
+                        .clickable(onClick = onQuoteClick)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    if (quoted != null) {
+                        Text(
+                            quotedName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary
+                        )
+                    }
+                    Text(
+                        quoted?.let { previewText(it.kind, it.text) } ?: "Korábbi üzenet",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             when (message.kind) {
                 Kind.TEXT -> Text(message.text, color = foreground, modifier = inset)
                 Kind.IMAGE -> ChatImage(chatId, message.id)
@@ -139,7 +177,8 @@ fun MessageBubble(
                 )
             }
             Text(
-                timeLabel(message.createdAt) + when {
+                (if (message.isEdited && message.kind == Kind.TEXT) "szerkesztve · " else "") +
+                    timeLabel(message.createdAt) + when {
                     !isMine -> ""
                     message.isPending -> " · küldés…"
                     else -> " ✓"
@@ -294,7 +333,9 @@ fun MessageActions(
     names: Map<String, String>,
     onReact: (String) -> Unit,
     onDelete: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onReply: () -> Unit,
+    onEdit: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     AlertDialog(
@@ -324,6 +365,10 @@ fun MessageActions(
                 }
                 message.reactions.forEach { (uid, emoji) ->
                     Text("$emoji  ${if (uid == me) "Te" else names[uid] ?: "Volt tag"}")
+                }
+                TextButton(onClick = onReply) { Text("Válasz") }
+                if (message.sender == me && message.kind == Kind.TEXT) {
+                    TextButton(onClick = onEdit) { Text("Szerkesztés") }
                 }
                 if (message.kind == Kind.TEXT) {
                     TextButton(onClick = {

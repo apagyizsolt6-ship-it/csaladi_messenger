@@ -51,6 +51,10 @@
         </service>
 
         <receiver
+            android:name=".service.ReplyReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.BootReceiver"
             android:exported="false">
             <intent-filter>

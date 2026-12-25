@@ -1,6 +1,7 @@
 package hu.csalad.messenger.data
 
 import java.security.SecureRandom
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -18,7 +19,9 @@ object Kind {
     const val DELETED = "deleted"
 }
 
-data class Member(val uid: String, val name: String)
+class Member(val uid: String, val name: String, val photo: ByteArray? = null)
+
+data class Presence(val online: Boolean, val lastSeen: Long)
 
 data class Chat(
     val id: String,
@@ -42,7 +45,9 @@ data class Message(
     val durationMs: Long,
     val createdAt: Long,
     val reactions: Map<String, String>,
-    val isPending: Boolean
+    val isPending: Boolean,
+    val replyTo: String? = null,
+    val isEdited: Boolean = false
 )
 
 /** Két ember csevegése; mindkét oldalról ugyanaz az azonosító jön ki. */
@@ -111,6 +116,33 @@ fun listTimeLabel(
         today.minusDays(1) -> "Tegnap"
         else -> shortDayFormat.format(day)
     }
+}
+
+/** Ha az app leáll, mielőtt jelezné, ennyi idő után már nem számít elérhetőnek. */
+private const val ONLINE_WINDOW_MS = 180_000L
+
+fun presenceLabel(
+    presence: Presence?,
+    now: Long,
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault()
+): String? = when {
+    presence == null || presence.lastSeen == 0L -> null
+    presence.online && now - presence.lastSeen < ONLINE_WINDOW_MS -> "Online"
+    dateOf(presence.lastSeen, zone) == today -> "Utoljára itt: ${timeLabel(presence.lastSeen, zone)}"
+    else -> "Utoljára itt: ${listTimeLabel(presence.lastSeen, today, zone)}"
+}
+
+private val accents = Regex("\\p{M}+")
+
+/** Kereséshez: kisbetűs, ékezet nélküli alak. */
+fun searchKey(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(accents, "").lowercase(hungarian)
+
+fun searchMessages(messages: List<Message>, query: String): List<Message> {
+    val key = searchKey(query.trim())
+    if (key.length < 2) return emptyList()
+    return messages.filter { it.kind == Kind.TEXT && key in searchKey(it.text) }
 }
 
 fun durationLabel(millis: Long): String {

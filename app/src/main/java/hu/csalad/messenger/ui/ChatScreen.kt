@@ -6,6 +6,20 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -69,6 +83,12 @@ import hu.csalad.messenger.data.CurrentLocation
 import hu.csalad.messenger.data.FAMILY_CHAT
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Kind
+import hu.csalad.messenger.data.Look
+import hu.csalad.messenger.data.Wallpaper
+import hu.csalad.messenger.data.presenceLabel
+import hu.csalad.messenger.data.previewText
+import hu.csalad.messenger.data.searchMessages
+import hu.csalad.messenger.data.timeLabel
 import hu.csalad.messenger.data.MAX_VOICE_MS
 import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Message
@@ -83,10 +103,12 @@ import hu.csalad.messenger.data.seenBy
 import hu.csalad.messenger.service.Notifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.io.File
 
 private const val PAGE = 50
+private const val SEARCH_LIMIT = 1000
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,6 +131,79 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     val listState = rememberLazyListState()
     val player = remember { VoicePlayer() }
     DisposableEffect(Unit) { onDispose { player.stop() } }
+
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(2_000)
+        }
+    }
+    val presenceFlow = remember(other) { if (other == null) flowOf(null) else Repo.presenceFlow(other) }
+    val presence by presenceFlow.collectAsStateWithLifecycle(null)
+
+    // Addig látszik valaki gépelőnek, amíg friss a jelzése; az órák eltérése nem számít
+    val typingFlow = remember(chatId) { Repo.typingFlow(chatId) }
+    val typingMarks by typingFlow.collectAsStateWithLifecycle(emptyMap())
+    val typingUntil = remember(chatId) { mutableStateMapOf<String, Pair<Long, Long>>() }
+    LaunchedEffect(typingMarks) {
+        val time = System.currentTimeMillis()
+        typingUntil.keys.retainAll(typingMarks.keys)
+        typingMarks.forEach { (uid, at) ->
+            if (typingUntil[uid]?.first != at && time - at < 60_000) {
+                typingUntil[uid] = at to time + 7_000
+            }
+        }
+        now = time
+    }
+    val typing = typingUntil.filter { it.key != me && it.value.second > now }.keys
+        .mapNotNull { names[it] }
+    val status = when {
+        typing.isNotEmpty() && other != null -> "éppen ír…"
+        typing.isNotEmpty() -> "${typing.joinToString()} éppen ír…"
+        other != null -> presenceLabel(presence, now)
+        else -> members.joinToString { if (it.uid == me) "te" else it.name }
+    }
+
+    var query by remember(chatId) { mutableStateOf<String?>(null) }
+    var pool by remember(chatId) { mutableStateOf<List<Message>?>(null) }
+    var jumpTo by remember(chatId) { mutableStateOf<String?>(null) }
+    var highlighted by remember(chatId) { mutableStateOf<String?>(null) }
+    var replying by remember(chatId) { mutableStateOf<Message?>(null) }
+    var editing by remember(chatId) { mutableStateOf<Message?>(null) }
+    val quotes = remember(chatId) { mutableStateMapOf<String, Message>() }
+    BackHandler(enabled = query != null) { query = null }
+    LaunchedEffect(query != null) {
+        if (query != null) {
+            try {
+                pool = Repo.recentMessages(chatId, SEARCH_LIMIT)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                pool = messages
+            }
+        }
+    }
+    // Keresésből vagy idézetből ugrás: ha kell, előbb több üzenetet tölt be
+    LaunchedEffect(jumpTo, messages) {
+        val target = jumpTo ?: return@LaunchedEffect
+        val index = messages.indexOfFirst { it.id == target }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            highlighted = target
+            jumpTo = null
+        } else if (messages.size >= limit && limit < SEARCH_LIMIT) {
+            limit += 200
+        } else if (messages.size < limit && latest != null) {
+            jumpTo = null
+        }
+    }
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) {
+            delay(2_500)
+            highlighted = null
+        }
+    }
 
     var isResumed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(chatId) {
@@ -166,22 +261,48 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (chatId == FAMILY_CHAT) {
-                            Text(
-                                members.joinToString { if (it.uid == me) "te" else it.name },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    val search = query
+                    if (search != null) {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = { query = it },
+                            placeholder = { Text("Keresés az üzenetekben") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val partner = members.firstOrNull { it.uid == other }
+                            if (partner != null) {
+                                Avatar(partner.name, memberColor(partner.uid), 36.dp, partner.photo)
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Column {
+                                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (status != null) {
+                                    Text(
+                                        status,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (typing.isNotEmpty()) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { if (query != null) query = null else onBack() }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Vissza")
+                    }
+                },
+                actions = {
+                    if (query == null) {
+                        IconButton(onClick = { pool = null; query = "" }) {
+                            Icon(Icons.Outlined.Search, contentDescription = "Keresés")
+                        }
                     }
                 }
             )
@@ -195,10 +316,12 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 .imePadding()
         ) {
             val lastOwn = messages.firstOrNull { it.sender == me && it.kind != Kind.DELETED }?.id
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            ChatBackground()
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
@@ -215,10 +338,28 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                                 modifier = Modifier
                                     .align(Alignment.CenterHorizontally)
                                     .padding(vertical = 12.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
                         val seen = seenBy(message.createdAt, chat.readAt, message.sender)
                             .filter { it in names }
+                        val replyId = message.replyTo
+                        val quoted = replyId?.let { id ->
+                            messages.firstOrNull { it.id == id } ?: quotes[id]
+                        }
+                        if (replyId != null && quoted == null) {
+                            LaunchedEffect(replyId) {
+                                try {
+                                    Repo.fetchMessage(chatId, replyId)?.let { quotes[replyId] = it }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    // Marad a "Korábbi üzenet" felirat
+                                }
+                            }
+                        }
                         MessageBubble(
                             message = message,
                             chatId = chatId,
@@ -233,16 +374,50 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                             else "Látta: " + seen.joinToString { names[it].orEmpty() },
                             player = player,
                             onLongPress = { selected = message },
-                            onOpenImage = { openImage = message }
+                            onOpenImage = { openImage = message },
+                            quoted = quoted,
+                            quotedName = authorName(quoted?.sender, me, names),
+                            onQuoteClick = { jumpTo = replyId },
+                            isHighlighted = highlighted == message.id
                         )
                     }
                 }
+            }
+            val search = query
+            if (search != null) {
+                SearchResults(
+                    search, pool, me, names,
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                ) {
+                    jumpTo = it
+                    query = null
+                }
+            }
             }
             if (isBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Composer(
                 chatId = chatId,
                 isBusy = isBusy,
-                onText = { Repo.sendText(chatId, it, ::toast) },
+                onText = { text ->
+                    val edited = editing
+                    if (edited != null) {
+                        Repo.editMessage(
+                            chatId, edited.id, text, isLast = edited.id == newestId, onError = ::toast
+                        )
+                        editing = null
+                    } else {
+                        Repo.sendText(chatId, text, replying?.id, ::toast)
+                        replying = null
+                    }
+                },
+                replying = replying?.let {
+                    authorName(it.sender, me, names) to previewText(it.kind, it.text)
+                },
+                editing = editing,
+                onCancel = {
+                    replying = null
+                    editing = null
+                },
                 onImage = { uri ->
                     launchTask {
                         val bytes = Images.compress(context, uri)
@@ -286,7 +461,17 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 )
                 selected = null
             },
-            onDismiss = { selected = null }
+            onDismiss = { selected = null },
+            onReply = {
+                editing = null
+                replying = message
+                selected = null
+            },
+            onEdit = {
+                replying = null
+                editing = message
+                selected = null
+            }
         )
     }
     openImage?.let { message ->
@@ -302,10 +487,41 @@ private fun Composer(
     onImage: (Uri) -> Unit,
     onVoice: (ByteArray, Long) -> Unit,
     onLocation: () -> Unit,
-    toast: (String) -> Unit
+    toast: (String) -> Unit,
+    replying: Pair<String, String>?,
+    editing: Message?,
+    onCancel: () -> Unit
 ) {
     val context = LocalContext.current
     var text by rememberSaveable(chatId) { mutableStateOf("") }
+    // Szerkesztéskor a régi szöveg kerül a mezőbe, a félbehagyott vázlat pedig megmarad
+    var draft by rememberSaveable(chatId) { mutableStateOf("") }
+    var editedId by rememberSaveable(chatId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(editing?.id) {
+        if (editing != null) {
+            if (editedId == null) draft = text
+            editedId = editing.id
+            text = editing.text
+        } else if (editedId != null) {
+            editedId = null
+            text = draft
+        }
+    }
+    // Gépelés jelzése, legfeljebb 4 másodpercenként egy írással
+    var sentTypingAt by remember { mutableLongStateOf(0L) }
+    fun stopTyping() {
+        if (sentTypingAt != 0L) {
+            sentTypingAt = 0
+            Repo.setTyping(chatId, false)
+        }
+    }
+    LaunchedEffect(text) {
+        if (sentTypingAt != 0L) {
+            delay(5_000)
+            stopTyping()
+        }
+    }
+    LifecycleResumeEffect(chatId) { onPauseOrDispose { stopTyping() } }
     var isMenuOpen by remember { mutableStateOf(false) }
     var isAskingLocation by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
@@ -391,6 +607,30 @@ private fun Composer(
         return
     }
 
+    val banner = when {
+        editing != null -> "Üzenet szerkesztése" to editing.text
+        replying != null -> "Válasz: ${replying.first}" to replying.second
+        else -> null
+    }
+    if (banner != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    banner.first,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(banner.second, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onCancel) {
+                Icon(Icons.Outlined.Close, contentDescription = "Mégse")
+            }
+        }
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Bottom
@@ -421,7 +661,16 @@ private fun Composer(
         }
         OutlinedTextField(
             value = text,
-            onValueChange = { text = it.take(4000) },
+            onValueChange = {
+                text = it.take(4000)
+                val time = System.currentTimeMillis()
+                if (text.isBlank() && editing == null) {
+                    stopTyping()
+                } else if (editing == null && time - sentTypingAt > 4_000) {
+                    sentTypingAt = time
+                    Repo.setTyping(chatId, true)
+                }
+            },
             placeholder = { Text("Üzenet") },
             maxLines = 5,
             shape = RoundedCornerShape(24.dp),
@@ -436,9 +685,11 @@ private fun Composer(
                 Icon(Icons.Outlined.Mic, contentDescription = "Hangüzenet felvétele")
             }
         } else {
-            IconButton(onClick = {
+            IconButton(enabled = text.isNotBlank(), onClick = {
+                stopTyping()
                 onText(text.trim())
-                text = ""
+                // Szerkesztés után a vázlat tér vissza, azt nem szabad törölni
+                if (editing == null) text = ""
             }) {
                 Icon(
                     Icons.AutoMirrored.Outlined.Send,
@@ -469,6 +720,84 @@ private fun Composer(
                 TextButton(onClick = { isAskingLocation = false }) { Text("Mégse") }
             }
         )
+    }
+}
+
+private fun authorName(uid: String?, me: String, names: Map<String, String>): String =
+    if (uid == me) "Te" else names[uid] ?: "Volt tag"
+
+@Composable
+private fun ChatBackground() {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    when (Look.wallpaper) {
+        Wallpaper.NONE -> Unit
+        Wallpaper.TINT -> Box(
+            Modifier.fillMaxSize().background(colors.primaryContainer.copy(alpha = 0.35f))
+        )
+        Wallpaper.GRADIENT -> Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(colors.background, colors.primaryContainer.copy(alpha = 0.7f))
+                )
+            )
+        )
+        Wallpaper.PHOTO -> {
+            LaunchedEffect(Unit) { runCatching { Look.loadPhoto(context) } }
+            Look.photo?.let {
+                Image(
+                    bitmap = it.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResults(
+    query: String,
+    pool: List<Message>?,
+    me: String,
+    names: Map<String, String>,
+    modifier: Modifier,
+    onOpen: (String) -> Unit
+) {
+    if (pool == null) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
+    val found = remember(pool, query) { searchMessages(pool, query) }
+    LazyColumn(modifier = modifier.fillMaxWidth()) {
+        if (found.isEmpty()) {
+            item {
+                Text(
+                    if (query.trim().length < 2) "Írj be legalább 2 betűt." else "Nincs találat.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp)
+                )
+            }
+        }
+        items(found, key = { it.id }) { message ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(message.id) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    "${authorName(message.sender, me, names)} · ${dayLabel(dateOf(message.createdAt))} " +
+                        timeLabel(message.createdAt),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(message.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

@@ -3,6 +3,11 @@ package hu.csalad.messenger
 import hu.csalad.messenger.data.Chat
 import hu.csalad.messenger.data.FAMILY_CHAT
 import hu.csalad.messenger.data.Kind
+import hu.csalad.messenger.data.Message
+import hu.csalad.messenger.data.Presence
+import hu.csalad.messenger.data.presenceLabel
+import hu.csalad.messenger.data.searchKey
+import hu.csalad.messenger.data.searchMessages
 import hu.csalad.messenger.data.dayLabel
 import hu.csalad.messenger.data.directChatId
 import hu.csalad.messenger.data.displayCode
@@ -57,6 +62,19 @@ class ModelTest {
     fun `latta es reakciok`() {
         assertEquals(setOf("anya"), seenBy(100, mapOf("apa" to 100L, "anya" to 120L, "peti" to 90L), "apa"))
         assertEquals(listOf("👍" to 2, "😂" to 1), reactionCounts(mapOf("a" to "👍", "b" to "😂", "c" to "👍")))
+    }
+
+    @Test
+    fun `elerhetoseg es kereses`() {
+        val today = LocalDate.of(2026, 12, 25)
+        val millis = ZonedDateTime.of(2026, 12, 25, 8, 5, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals("Online", presenceLabel(Presence(true, millis), millis + 60_000, today, zone))
+        assertEquals("Utoljára itt: 08:05", presenceLabel(Presence(true, millis), millis + 600_000, today, zone))
+        assertNull(presenceLabel(null, millis, today, zone))
+        assertEquals("arvizturo tukorfurogep", searchKey("Árvíztűrő TÜKÖRFÚRÓGÉP"))
+        val message = Message("1", "a", Kind.TEXT, "Hozz kenyeret!", null, null, 0, 0, emptyMap(), false)
+        assertEquals(1, searchMessages(listOf(message), "KENYÉR").size)
+        assertEquals(0, searchMessages(listOf(message), "k").size)
     }
 
     @Test
