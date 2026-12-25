@@ -1,1 +1,1 @@
-Kisebb, tömörebb buborékok; az idő középen látszik (egy üzenetre koppintva a pontos idő is); a „Látta” helyett profilképek.
+Messenger-szerű újítások: húzás a válaszhoz, dupla koppintás szívhez, új hosszú nyomás menü továbbítással, gyorsabb hangüzenet, koppintható linkek, ugrás az aljára, gépelés-pontok; a gyorsválaszok a „+” menübe kerültek.

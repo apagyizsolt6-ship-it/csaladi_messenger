@@ -1,5 +1,23 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
@@ -96,11 +114,31 @@ fun MessageBubble(
     quoted: Message? = null,
     quotedName: String = "",
     onQuoteClick: () -> Unit = {},
-    isHighlighted: Boolean = false
+    isHighlighted: Boolean = false,
+    onDoubleTap: () -> Unit = {},
+    onSwipeReply: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     var showTime by remember { mutableStateOf(false) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    val replyAt = with(LocalDensity.current) { 56.dp.toPx() }
+    val haptics = LocalHapticFeedback.current
+    // Jobbra húzva válasz az üzenetre
+    val swipe = if (message.kind == Kind.DELETED) Modifier else Modifier.draggable(
+        orientation = Orientation.Horizontal,
+        state = rememberDraggableState { delta ->
+            val next = (drag + delta).coerceIn(0f, replyAt * 1.3f)
+            if (drag < replyAt && next >= replyAt) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            drag = next
+        },
+        onDragStopped = {
+            if (drag >= replyAt) onSwipeReply()
+            drag = 0f
+        }
+    )
     // A saját buborék a választott színt (vagy átmenetet) kapja, fehér betűvel
     val background: Brush = if (isMine) fillBrush() else SolidColor(colors.surfaceContainer)
     val foreground = if (isMine) onFill() else colors.onSurface
@@ -113,7 +151,11 @@ fun MessageBubble(
     )
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 1.dp)
+            .then(swipe)
+            .offset { IntOffset(drag.roundToInt(), 0) },
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
     ) {
         if (senderName != null) {
@@ -148,6 +190,7 @@ fun MessageBubble(
                             }
                         }
                     },
+                    onDoubleClick = { if (message.kind != Kind.DELETED) onDoubleTap() },
                     onLongClick = { if (message.kind != Kind.DELETED) onLongPress() }
                 )
         ) {
@@ -183,7 +226,7 @@ fun MessageBubble(
             }
             when (message.kind) {
                 Kind.TEXT -> Text(
-                    message.text,
+                    linked(message.text),
                     color = foreground,
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
@@ -251,6 +294,22 @@ fun MessageBubble(
                 }
             }
         }
+    }
+}
+
+private val LINK = Regex("(https?://|www\\.)\\S+")
+
+/** A szövegben lévő webcímek koppinthatók lesznek. */
+private fun linked(text: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    LINK.findAll(text).forEach { match ->
+        val address = match.value.trimEnd('.', ',', ')', '!', '?')
+        val url = if (address.startsWith("www.")) "https://$address" else address
+        addLink(
+            LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))),
+            match.range.first,
+            match.range.first + address.length
+        )
     }
 }
 
@@ -349,6 +408,20 @@ private fun VoiceRow(chatId: String, message: Message, player: VoicePlayer, isMi
             }
         }
         Text(durationLabel(message.durationMs), color = color, fontSize = 13.sp)
+        if (isPlaying) {
+            val speed = player.speed
+            Text(
+                if (speed == 1.5f) "1,5×" else "${speed.toInt()}×",
+                color = color,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(color.copy(alpha = 0.18f))
+                    .clickable { player.nextSpeed() }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
     }
 }
 
@@ -392,6 +465,7 @@ fun FullImage(chatId: String, messageId: String, onDismiss: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessageActions(
     message: Message,
@@ -403,57 +477,72 @@ fun MessageActions(
     onReply: () -> Unit,
     onEdit: () -> Unit,
     isPinned: Boolean,
-    onPin: () -> Unit
+    onPin: () -> Unit,
+    onForward: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    AlertDialog(
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Bezárás") } },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(colors.surfaceContainerHighest)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    EMOJIS.forEach { emoji ->
-                        val isChosen = message.reactions[me] == emoji
-                        Text(
-                            emoji,
-                            fontSize = 24.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isChosen) MaterialTheme.colorScheme.primaryContainer
-                                    else Color.Transparent
-                                )
-                                .clickable { onReact(emoji) }
-                                .padding(6.dp)
-                        )
-                    }
-                }
-                message.reactions.forEach { (uid, emoji) ->
-                    Text("$emoji  ${if (uid == me) "Te" else names[uid] ?: "Volt tag"}")
-                }
-                TextButton(onClick = onReply) { Text("Válasz") }
-                TextButton(onClick = onPin) { Text(if (isPinned) "Kitűzés levétele" else "Kitűzés") }
-                if (message.sender == me && message.kind == Kind.TEXT) {
-                    TextButton(onClick = onEdit) { Text("Szerkesztés") }
-                }
-                if (message.kind == Kind.TEXT) {
-                    TextButton(onClick = {
-                        clipboard.setText(AnnotatedString(message.text))
-                        onDismiss()
-                    }) { Text("Szöveg másolása") }
-                }
-                if (message.sender == me) {
-                    TextButton(onClick = onDelete) {
-                        Text("Törlés mindenkinél", color = MaterialTheme.colorScheme.error)
-                    }
+                EMOJIS.forEach { emoji ->
+                    val isChosen = message.reactions[me] == emoji
+                    Text(
+                        emoji,
+                        fontSize = 28.sp,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (isChosen) colors.primaryContainer else Color.Transparent)
+                            .clickable { onReact(emoji) }
+                            .padding(6.dp)
+                    )
                 }
             }
+            message.reactions.forEach { (uid, emoji) ->
+                Text("$emoji  ${if (uid == me) "Te" else names[uid] ?: "Volt tag"}")
+            }
+            MenuRow("Válasz", onReply)
+            MenuRow("Továbbítás", onForward)
+            MenuRow(if (isPinned) "Kitűzés levétele" else "Kitűzés", onPin)
+            if (message.sender == me && message.kind == Kind.TEXT) MenuRow("Szerkesztés", onEdit)
+            if (message.kind == Kind.TEXT) {
+                MenuRow("Szöveg másolása") {
+                    clipboard.setText(AnnotatedString(message.text))
+                    onDismiss()
+                }
+            }
+            if (message.sender == me) MenuRow("Törlés mindenkinél", onDelete, colors.error)
         }
+    }
+}
+
+@Composable
+private fun MenuRow(label: String, onClick: () -> Unit, color: Color = Color.Unspecified) {
+    Text(
+        label,
+        color = color,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp)
     )
 }

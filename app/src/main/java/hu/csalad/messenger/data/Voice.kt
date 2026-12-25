@@ -103,6 +103,7 @@ class VoicePlayer {
             created.setOnCompletionListener { stop() }
             created.prepare()
             created.start()
+            applySpeed(created)
         } catch (e: Exception) {
             created.release()
             throw e

@@ -1,5 +1,7 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import hu.csalad.messenger.data.directChatId
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -243,6 +245,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
 
     var selected by remember { mutableStateOf<Message?>(null) }
     var showColors by remember { mutableStateOf(false) }
+    var forwarding by remember { mutableStateOf<Message?>(null) }
     var showImages by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
@@ -410,8 +413,24 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                             quoted = quoted,
                             quotedName = authorName(quoted?.sender, me, names),
                             onQuoteClick = { jumpTo = replyId },
-                            isHighlighted = highlighted == message.id
+                            isHighlighted = highlighted == message.id,
+                            onDoubleTap = {
+                                Repo.react(chatId, message.id, "❤️".takeIf { message.reactions[me] != it })
+                            },
+                            onSwipeReply = {
+                                editing = null
+                                replying = message
+                            }
                         )
+                    }
+                }
+            }
+            // Visszagörgetve egy gombbal vissza a legújabb üzenethez
+            val isScrolledUp by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
+            if (isScrolledUp && query == null) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
+                    RoundButton(Icons.Outlined.KeyboardArrowDown, "Ugrás az aljára", isFilled = true) {
+                        scope.launch { listState.animateScrollToItem(0) }
                     }
                 }
             }
@@ -427,17 +446,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             }
             }
             if (typing.isNotEmpty()) {
-                Text(
-                    if (other != null) "${typing.first()} éppen ír…"
-                    else "${typing.joinToString()} éppen ír…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(start = 12.dp, bottom = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                )
+                TypingBubble(if (other != null) null else typing.joinToString())
             }
             if (isBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Composer(
@@ -517,6 +526,10 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 editing = message
                 selected = null
             },
+            onForward = {
+                forwarding = message
+                selected = null
+            },
             isPinned = message.id in pins,
             onPin = {
                 Repo.setPinned(chatId, message.id, message.id !in pins, ::toast)
@@ -549,6 +562,28 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             },
             onDismiss = { showProfile = false }
         )
+    }
+    forwarding?.let { message ->
+        val targets = listOf(FAMILY_CHAT to "Család") +
+            members.filter { it.uid != me }.map { directChatId(me, it.uid) to it.name }
+        ForwardDialog(targets.filter { it.first != chatId }, onDismiss = { forwarding = null }) { target ->
+            forwarding = null
+            launchTask {
+                when (message.kind) {
+                    Kind.TEXT -> Repo.sendText(target, message.text, null, ::toast)
+                    Kind.LOCATION -> {
+                        val lat = message.lat
+                        val lng = message.lng
+                        if (lat != null && lng != null) Repo.sendLocation(target, lat, lng, ::toast)
+                    }
+                    Kind.IMAGE, Kind.AUDIO -> {
+                        val bytes = Repo.loadMedia(context, chatId, message.id).readBytes()
+                        Repo.sendMedia(context, target, message.kind, bytes, message.durationMs, ::toast)
+                    }
+                }
+                toast("Továbbítva")
+            }
+        }
     }
     if (showColors) ColorSheet { showColors = false }
     if (showImages) ChatImages(chatId, onOpen = { openImage = it }, onDismiss = { showImages = false })

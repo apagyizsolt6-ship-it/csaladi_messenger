@@ -1,5 +1,14 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -360,4 +369,65 @@ private fun Thumbnail(chatId: String, messageId: String, onClick: () -> Unit) {
             )
         }
     }
+}
+
+/** Három hullámzó pont, amíg a másik ír; a családi csevegésben a nevével. */
+@Composable
+fun TypingBubble(names: String?) {
+    val wave = rememberInfiniteTransition(label = "gépel")
+    Row(
+        modifier = Modifier
+            .padding(start = 12.dp, bottom = 4.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics { contentDescription = "${names ?: ""} éppen ír" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (names != null) {
+            Text(names, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        repeat(3) { index ->
+            val alpha by wave.animateFloat(
+                initialValue = 0.25f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    tween(450),
+                    RepeatMode.Reverse,
+                    StartOffset(index * 150)
+                ),
+                label = "pont"
+            )
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = alpha), CircleShape)
+            )
+        }
+    }
+}
+
+/** Hová menjen a továbbított üzenet. */
+@Composable
+fun ForwardDialog(targets: List<Pair<String, String>>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Mégse") } },
+        title = { Text("Továbbítás") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                targets.forEach { (chatId, name) ->
+                    Text(
+                        name,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(chatId) }
+                            .padding(vertical = 14.dp)
+                    )
+                }
+            }
+        }
+    )
 }
