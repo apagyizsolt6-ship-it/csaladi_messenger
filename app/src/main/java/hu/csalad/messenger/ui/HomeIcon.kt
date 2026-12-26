@@ -27,11 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +51,11 @@ import hu.csalad.messenger.data.ICON_MAX_HEADS
 import hu.csalad.messenger.data.IconStyle
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Member
+import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.Spot
 import hu.csalad.messenger.data.iconSpots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private const val SHORTCUT = "csalad"
 
@@ -61,7 +66,7 @@ private const val VISIBLE = 288
 /** Parancsikon a kezdőképernyőre a család profilképeiből. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeIconSettings(members: List<Member>) {
+fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ikon", Context.MODE_PRIVATE) }
     var style by remember {
@@ -73,9 +78,10 @@ fun HomeIconSettings(members: List<Member>) {
     var order by remember {
         mutableStateOf(prefs.getString("sorrend", "").orEmpty().split(",").filter { it.isNotEmpty() })
     }
-    // Akit előre raktál, az elöl marad; a többiek a lista szerint jönnek
+    // A saját koppintásaid az elsők; ha nincs ilyen, a családi alapsorrend érvényes
+    val effective = order.ifEmpty { familyOrder }
     val sorted = members.sortedBy { member ->
-        order.indexOf(member.uid).let { if (it < 0) Int.MAX_VALUE else it }
+        effective.indexOf(member.uid).let { if (it < 0) Int.MAX_VALUE else it }
     }
     val photos = remember(members) {
         members.associate { it.uid to it.photo?.let(Images::fromBytes) }
@@ -139,6 +145,26 @@ fun HomeIconSettings(members: List<Member>) {
                 label = { Text("${index + 1}. ${member.name}") }
             )
         }
+    }
+    if (isOwner) {
+        val scope = rememberCoroutineScope()
+        val uids = sorted.map { it.uid }
+        OutlinedButton(
+            enabled = uids != familyOrder,
+            onClick = {
+                scope.launch {
+                    val message = try {
+                        Repo.setIconOrder(uids)
+                        "Mostantól ez mindenkinél az alapsorrend."
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Repo.describe(e)
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        ) { Text("Legyen ez a sorrend mindenkinek az alap") }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         Preview(icons.getValue(style), "Így fog kinézni", 120.dp)

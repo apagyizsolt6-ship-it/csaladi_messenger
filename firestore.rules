@@ -27,9 +27,11 @@ service cloud.firestore {
         && request.resource.data.code is string
         && request.resource.data.code.size() == 12;
       allow update: if isOwner()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code', 'iconOrder'])
         && request.resource.data.code is string
-        && request.resource.data.code.size() == 12;
+        && request.resource.data.code.size() == 12
+        && request.resource.data.get('iconOrder', []) is list
+        && request.resource.data.get('iconOrder', []).size() <= 20;
     }
 
     match /members/{uid} {

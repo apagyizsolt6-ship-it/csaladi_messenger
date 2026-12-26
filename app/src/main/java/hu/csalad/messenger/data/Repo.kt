@@ -39,7 +39,12 @@ import java.io.IOException
 
 enum class Membership { UNKNOWN, NONE, MEMBER }
 
-data class FamilyConfig(val owner: String, val code: String)
+data class FamilyConfig(
+    val owner: String,
+    val code: String,
+    /** A kezdőképernyő-ikon fejeinek családi alapsorrendje. */
+    val iconOrder: List<String> = emptyList()
+)
 
 /** Minden Firebase-művelet itt van. A jogosultságokat a firestore.rules őrzi. */
 object Repo {
@@ -105,7 +110,16 @@ object Repo {
 
     fun configFlow(): Flow<FamilyConfig?> = configDoc.live().map { doc ->
         if (!doc.exists()) null
-        else FamilyConfig(doc.getString("owner").orEmpty(), doc.getString("code").orEmpty())
+        else FamilyConfig(
+            doc.getString("owner").orEmpty(),
+            doc.getString("code").orEmpty(),
+            (doc.get("iconOrder") as? List<*>)?.filterIsInstance<String>().orEmpty()
+        )
+    }
+
+    /** Csak a család létrehozója írhatja. */
+    suspend fun setIconOrder(order: List<String>) {
+        configDoc.update("iconOrder", order.take(20)).await()
     }
 
     /** Csak egyszer sikerülhet: a szabályok nem engednek második családot. */

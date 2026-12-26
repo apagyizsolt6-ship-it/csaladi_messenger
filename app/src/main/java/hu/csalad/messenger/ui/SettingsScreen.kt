@@ -207,7 +207,7 @@ fun SettingsScreen(
                 WallpaperPicker()
             }
             Section("Kezdőképernyő ikon", "Parancsikon a család fejeivel") {
-                HomeIconSettings(members)
+                HomeIconSettings(members, config?.iconOrder.orEmpty(), config?.owner == me)
             }
             Section("Értesítések és hívás", "Csengőhang, Ne zavarj, akkumulátor") {
                 AlertSettings()

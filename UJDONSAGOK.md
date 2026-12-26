@@ -1,1 +1,1 @@
-Kezdőképernyő-ikon a család profilképeiből: hat minta közül választhatsz a Beállításokban.
+A család létrehozója beállíthatja a kezdőképernyő-ikon fejeinek alapsorrendjét mindenkinek.
