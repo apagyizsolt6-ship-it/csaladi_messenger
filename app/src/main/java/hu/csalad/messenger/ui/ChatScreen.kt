@@ -1,5 +1,8 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.albums
+import androidx.compose.material.icons.outlined.PhotoCamera
+import android.provider.ContactsContract
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import hu.csalad.messenger.data.directChatId
 import android.Manifest
@@ -354,6 +357,9 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             }
             // Kinek a feje melyik üzenet alatt látszik
             val heads = readHeads(messages, chat.readAt, me)
+            val groups = albums(messages)
+            // A csoport többi képe a legújabbnál jelenik meg, a saját helyükön semmi
+            val hidden = groups.values.flatMap { group -> group.dropLast(1).map { it.id } }.toSet()
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             ChatBackground(members.firstOrNull { it.uid == other }?.photo)
             LazyColumn(
@@ -364,12 +370,15 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             ) {
                 itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
                     // A lista fordított: a következő elem az eggyel régebbi üzenet
-                    val older = messages.getOrNull(index + 1)
-                    val day = dateOf(message.createdAt)
-                    val hasHeader = needsTimeHeader(older?.createdAt, message.createdAt)
+                    if (message.id in hidden) return@itemsIndexed
+                    val album = groups[message.id]
+                    val older = messages.getOrNull(index + (album?.size ?: 1))
+                    val firstAt = album?.first()?.createdAt ?: message.createdAt
+                    val day = dateOf(firstAt)
+                    val hasHeader = needsTimeHeader(older?.createdAt, firstAt)
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (hasHeader) {
-                            val time = timeLabel(message.createdAt)
+                            val time = timeLabel(firstAt)
                             Text(
                                 if (day == LocalDate.now()) time else "${dayLabel(day)}, $time",
                                 style = MaterialTheme.typography.labelSmall,
@@ -411,7 +420,10 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                             author = members.firstOrNull { it.uid == message.sender },
                             showAvatar = endsRun(message, messages.getOrNull(index - 1)),
                             chatColor = Options.chatColor(chatId),
-                            readers = heads[message.id].orEmpty()
+                            album = album,
+                            onAlbumOpen = { openImage = it },
+                            onAlbumLongPress = { selected = it },
+                            readers = (album?.flatMap { heads[it.id].orEmpty() } ?: heads[message.id].orEmpty())
                                 .mapNotNull { uid -> members.firstOrNull { it.uid == uid } },
                             player = player,
                             onLongPress = { selected = message },
@@ -480,6 +492,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     editing = null
                 },
                 onImage = { uri -> editedImage = uri.toString() },
+                onMedia = { uris -> Uploads.sendAll(context, chatId, uris) },
                 onFile = { uri, name -> Uploads.send(context, chatId, uri, name) },
                 onVoice = { bytes, duration ->
                     launchTask {
@@ -611,6 +624,7 @@ private fun Composer(
     isBusy: Boolean,
     onText: (String) -> Unit,
     onImage: (Uri) -> Unit,
+    onMedia: (List<Uri>) -> Unit,
     onFile: (Uri, String?) -> Unit,
     onVoice: (ByteArray, Long) -> Unit,
     onLocation: () -> Unit,
@@ -691,8 +705,48 @@ private fun Composer(
     }
 
     val gallery = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri -> if (uri != null) onImage(uri) }
+        ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        // Egy kép a szerkesztőbe megy, a több vagy a videó rögtön elküldődik
+        val single = uris.singleOrNull()
+        if (single != null && context.contentResolver.getType(single)?.startsWith("video/") != true) {
+            onImage(single)
+        } else if (uris.isNotEmpty()) {
+            onMedia(uris)
+        }
+    }
+    var videoUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val videoCamera = rememberLauncherForActivityResult(
+        ActivityResultContracts.CaptureVideo()
+    ) { isTaken -> videoUri?.let { if (isTaken) onMedia(listOf(Uri.parse(it))) } }
+    fun recordVideo() {
+        val uri = newCameraUri(context, "video.mp4")
+        videoUri = uri.toString()
+        runCatching { videoCamera.launch(uri) }.onFailure { toast("Nem található kamera app.") }
+    }
+    val videoPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) recordVideo() else toast("A videóhoz engedélyezd a kamerát.")
+    }
+    val contact = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        // A névjegyzék csak a kiválasztott számot adja át, ehhez nem kell engedély
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null, null, null
+            )?.use {
+                if (it.moveToFirst() && editing == null) onText("👤 ${it.getString(0)}\n${it.getString(1)}")
+            }
+        }.onFailure { toast("Ezt a névjegyet nem sikerült beolvasni.") }
+    }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onFile(uri, null) }
@@ -787,7 +841,7 @@ private fun Composer(
             onGallery = {
                 isMenuOpen = false
                 gallery.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                 )
             },
             onCamera = {
@@ -806,6 +860,20 @@ private fun Composer(
             onScan = {
                 isMenuOpen = false
                 startScan(context, toast) { request -> scanner.launch(request) }
+            },
+            onVideo = {
+                isMenuOpen = false
+                if (hasPermission(context, Manifest.permission.CAMERA)) recordVideo()
+                else videoPermission.launch(Manifest.permission.CAMERA)
+            },
+            onContact = {
+                isMenuOpen = false
+                runCatching {
+                    contact.launch(
+                        Intent(Intent.ACTION_PICK)
+                            .setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)
+                    )
+                }.onFailure { toast("Nem található névjegyzék.") }
             }
         )
     }
@@ -865,6 +933,13 @@ private fun Composer(
                 ),
                 modifier = Modifier.weight(1f)
             )
+            if (text.isBlank() && editing == null) {
+                // Gyors kamera: egy koppintás, fényképezés, küldés
+                RoundButton(Icons.Outlined.PhotoCamera, "Gyors fénykép", isFilled = false, enabled = !isBusy) {
+                    if (hasPermission(context, Manifest.permission.CAMERA)) takePhoto()
+                    else cameraPermission.launch(Manifest.permission.CAMERA)
+                }
+            }
             if (text.isBlank()) {
                 RoundButton(Icons.Outlined.Mic, "Hangüzenet felvétele", isFilled = true, enabled = !isBusy) {
                     if (hasPermission(context, Manifest.permission.RECORD_AUDIO)) startRecording()
@@ -998,8 +1073,8 @@ private fun SearchResults(
 private fun hasPermission(context: Context, permission: String) =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-private fun newCameraUri(context: Context): Uri {
-    val file = File(File(context.cacheDir, "camera").apply { mkdirs() }, "foto.jpg")
+private fun newCameraUri(context: Context, name: String = "foto.jpg"): Uri {
+    val file = File(File(context.cacheDir, "camera").apply { mkdirs() }, name)
     return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 }
 

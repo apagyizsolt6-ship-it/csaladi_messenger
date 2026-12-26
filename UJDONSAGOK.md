@@ -1,3 +1,6 @@
+- Videó küldése (galériából vagy felvétellel).
+- Több kép egyszerre, albumban.
+- Gyors kamera gomb és névjegy küldése.
 - Új beállítások menü, 4 stílusban (Beállítások → Kinézet).
 - Csevegés némítása: tartsd nyomva a csevegést a listában.
 - A „Család” ikon alapja fehér, és a Beállításokban átszínezhető.

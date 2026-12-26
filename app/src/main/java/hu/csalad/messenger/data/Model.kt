@@ -55,6 +55,37 @@ data class Message(
     val parts: Int = 0
 )
 
+private val VIDEO_ENDINGS = listOf(".mp4", ".3gp", ".webm", ".mov", ".mkv")
+
+fun isVideoName(name: String): Boolean = VIDEO_ENDINGS.any { name.endsWith(it, ignoreCase = true) }
+
+/** Ennyi időn belül küldött képek kerülnek egy albumba. */
+private const val ALBUM_GAP_MS = 2 * 60_000L
+
+/**
+ * Az egymás után küldött képek csoportjai. A [messages] a legújabbal kezdődik; a kulcs a
+ * csoport legújabb üzenete, az érték a csoport a legrégebbivel kezdve. A válasz és a
+ * reakciót kapott kép külön marad, hogy azok látsszanak.
+ */
+fun albums(messages: List<Message>): Map<String, List<Message>> {
+    fun fits(m: Message) = m.kind == Kind.IMAGE && m.replyTo == null && m.reactions.isEmpty()
+    val result = mutableMapOf<String, List<Message>>()
+    var start = 0
+    while (start < messages.size) {
+        var end = start
+        while (fits(messages[start]) && end + 1 < messages.size) {
+            val next = messages[end + 1]
+            if (!fits(next) || next.sender != messages[start].sender ||
+                messages[end].createdAt - next.createdAt > ALBUM_GAP_MS
+            ) break
+            end++
+        }
+        if (end > start) result[messages[start].id] = messages.subList(start, end + 1).reversed()
+        start = end + 1
+    }
+    return result
+}
+
 /** Két ember csevegése; mindkét oldalról ugyanaz az azonosító jön ki. */
 fun directChatId(a: String, b: String): String = if (a < b) "${a}_$b" else "${b}_$a"
 
@@ -68,7 +99,7 @@ fun previewText(kind: String, text: String): String = when (kind) {
     Kind.AUDIO -> "🎤 Hangüzenet"
     Kind.LOCATION -> "📍 Tartózkodási hely"
     Kind.DELETED -> "Törölt üzenet"
-    Kind.FILE -> "📄 ${text.take(100)}"
+    Kind.FILE -> if (isVideoName(text)) "🎬 Videó" else "📄 ${text.take(100)}"
     else -> text.replace('\n', ' ').take(120)
 }
 

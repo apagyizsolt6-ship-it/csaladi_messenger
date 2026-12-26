@@ -1,5 +1,10 @@
 package hu.csalad.messenger.ui
 
+import java.io.File
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import hu.csalad.messenger.data.isVideoName
+import android.media.MediaMetadataRetriever
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -125,7 +130,11 @@ fun MessageBubble(
     onQuoteClick: () -> Unit = {},
     isHighlighted: Boolean = false,
     onDoubleTap: () -> Unit = {},
-    onSwipeReply: () -> Unit = {}
+    onSwipeReply: () -> Unit = {},
+    /** Ha több képet küldtek egyszerre, a legrégebbivel kezdve. */
+    album: List<Message>? = null,
+    onAlbumOpen: (Message) -> Unit = {},
+    onAlbumLongPress: (Message) -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -280,15 +289,33 @@ fun MessageBubble(
                         lineHeight = if (isBig) 56.sp else 20.sp,
                         modifier = inset
                     )
-                    Kind.IMAGE -> Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
-                        ChatImage(chatId, message.id)
+                    Kind.IMAGE -> if (album != null) {
+                        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            album.chunked(2).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    pair.forEach { item ->
+                                        Box(Modifier.size(116.dp)) {
+                                            Thumbnail(chatId, item.id, { onAlbumLongPress(item) }) {
+                                                onAlbumOpen(item)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
+                            ChatImage(chatId, message.id)
+                        }
                     }
                     Kind.AUDIO -> VoiceRow(chatId, message, player, isMine, foreground)
                     Kind.LOCATION -> Column(modifier = inset) {
                         Text("📍 Itt vagyok", color = foreground, fontWeight = FontWeight.SemiBold)
                         Text("Koppints a térképhez", color = foreground, fontSize = 13.sp)
                     }
-                    Kind.FILE -> Column(modifier = inset) {
+                    Kind.FILE -> if (isVideoName(message.text)) {
+                        VideoTile(message)
+                    } else Column(modifier = inset) {
                         Text("📄 ${message.text}", color = foreground, fontWeight = FontWeight.SemiBold)
                         val size = if (message.size > 0) "${sizeLabel(message.size)} · " else ""
                         Text("${size}Koppints a megnyitáshoz", color = muted, fontSize = 13.sp)
@@ -361,11 +388,69 @@ fun MessageBubble(
     }
 }
 
+/** Videó: ha már le van töltve, az első képkockája látszik. */
+@Composable
+private fun VideoTile(message: Message) {
+    val context = LocalContext.current
+    val size = Repo.cachedSize(context, message.id)
+    val frame by produceState<Bitmap?>(null, message.id, size) {
+        value = if (size == 0L) null else withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(File(context.filesDir, "media/${message.id}").path)
+                retriever.frameAtTime
+            } catch (e: RuntimeException) {
+                null
+            } finally {
+                retriever.release()
+            }
+        }
+    }
+    Box(
+        Modifier.padding(6.dp).size(width = 220.dp, height = 150.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(Color(0xFF23232E)),
+        contentAlignment = Alignment.Center
+    ) {
+        frame?.let {
+            Image(
+                it.asImageBitmap(),
+                contentDescription = "Videó",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Text("▶", color = Color.White, fontSize = 40.sp)
+        if (message.size > 0) {
+            Text(
+                sizeLabel(message.size),
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+            )
+        }
+    }
+}
+
+private val PHONE = Regex("\\+?[0-9][0-9 ()/-]{5,}[0-9]")
 private val LINK = Regex("(https?://|www\\.)\\S+")
 
 /** A szövegben lévő webcímek koppinthatók lesznek. */
 private fun linked(text: String): AnnotatedString = buildAnnotatedString {
     append(text)
+    // Elküldött névjegy: a telefonszám koppintásra hívható
+    if (text.startsWith("👤 ")) {
+        PHONE.findAll(text).forEach { match ->
+            addLink(
+                LinkAnnotation.Url(
+                    "tel:" + match.value.filter { it.isDigit() || it == '+' },
+                    TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
+                ),
+                match.range.first,
+                match.range.last + 1
+            )
+        }
+    }
     LINK.findAll(text).forEach { match ->
         val address = match.value.trimEnd('.', ',', ')', '!', '?')
         val url = if (address.startsWith("www.")) "https://$address" else address

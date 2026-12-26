@@ -1,5 +1,8 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -270,7 +273,9 @@ fun AttachTiles(
     onCamera: () -> Unit,
     onLocation: () -> Unit,
     onFile: () -> Unit,
-    onScan: () -> Unit
+    onScan: () -> Unit,
+    onVideo: () -> Unit,
+    onContact: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -294,7 +299,14 @@ fun AttachTiles(
             ) {
                 Tile("Fájl", Icons.Outlined.Description, Modifier.weight(1f), onFile)
                 Tile("Szkenner", Icons.Outlined.DocumentScanner, Modifier.weight(1f), onScan)
-                Spacer(Modifier.weight(1f))
+                Tile("Névjegy", Icons.Outlined.Person, Modifier.weight(1f), onContact)
+            }
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Tile("Videó felvétel", Icons.Outlined.Videocam, Modifier.weight(1f), onVideo)
+                Spacer(Modifier.weight(2f))
             }
         }
     }
@@ -353,8 +365,14 @@ fun ChatImages(chatId: String, onOpen: (Message) -> Unit, onDismiss: () -> Unit)
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Thumbnail(chatId: String, messageId: String, onClick: () -> Unit) {
+internal fun Thumbnail(
+    chatId: String,
+    messageId: String,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
     val context = LocalContext.current
     val bitmap by produceState<android.graphics.Bitmap?>(null, messageId) {
         value = try {
@@ -370,7 +388,7 @@ private fun Thumbnail(chatId: String, messageId: String, onClick: () -> Unit) {
             .aspectRatio(1f)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
     ) {
         bitmap?.let {
             Image(

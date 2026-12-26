@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import hu.csalad.messenger.data.Images
+import hu.csalad.messenger.data.Kind
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.chunkCount
 import kotlinx.coroutines.CancellationException
@@ -41,7 +43,7 @@ object Uploads {
             try {
                 val (name, bytes) = readFile(app, uri, asName)
                 if (chunkCount(bytes.size) == 0) {
-                    Repo.sendMedia(app, chatId, hu.csalad.messenger.data.Kind.FILE, bytes, 0, ::toast, name)
+                    Repo.sendMedia(app, chatId, Kind.FILE, bytes, 0, ::toast, name)
                 } else {
                     running[chatId] = Upload(name, 0)
                     Repo.sendLargeFile(app, chatId, name, bytes, { running[chatId] = Upload(name, it) }, ::toast)
@@ -56,12 +58,55 @@ object Uploads {
         }
     }
 
+    /** A kiválasztott képek és videók egymás után mennek fel. */
+    fun sendAll(context: Context, chatId: String, uris: List<Uri>) {
+        val app = context.applicationContext
+        fun toast(text: String) = Toast.makeText(app, text, Toast.LENGTH_LONG).show()
+        if (chatId in running) {
+            toast("Várd meg, amíg az előző felmegy.")
+            return
+        }
+        running[chatId] = Upload("küldés előkészítése", 0)
+        scope.launch {
+            try {
+                uris.forEachIndexed { index, uri ->
+                    val count = if (uris.size > 1) " (${index + 1}/${uris.size})" else ""
+                    try {
+                        if (app.contentResolver.getType(uri)?.startsWith("video/") == true) {
+                            running[chatId] = Upload("videó tömörítése$count", 0)
+                            val (name, bytes) = prepareVideo(app, uri)
+                            if (chunkCount(bytes.size) == 0) {
+                                Repo.sendMedia(app, chatId, Kind.FILE, bytes, 0, ::toast, name)
+                            } else {
+                                running[chatId] = Upload("videó$count", 0)
+                                Repo.sendLargeFile(
+                                    app, chatId, name, bytes,
+                                    { running[chatId] = Upload("videó$count", it) }, ::toast
+                                )
+                            }
+                        } else {
+                            running[chatId] = Upload("kép$count", index * 100 / uris.size)
+                            val bytes = Images.compress(app, uri)
+                            Repo.sendMedia(app, chatId, Kind.IMAGE, bytes, 0, ::toast)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        toast(Repo.describe(e))
+                    }
+                }
+            } finally {
+                running.remove(chatId)
+            }
+        }
+    }
+
     @Composable
     fun Progress(chatId: String) {
         val upload = running[chatId] ?: return
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
             Text(
-                "📄 ${upload.name} küldése… ${upload.percent}%",
+                "⬆ ${upload.name}… ${upload.percent}%",
                 style = MaterialTheme.typography.labelMedium
             )
             LinearProgressIndicator(
