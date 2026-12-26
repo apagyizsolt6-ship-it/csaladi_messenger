@@ -13,9 +13,12 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -38,9 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -83,8 +89,9 @@ fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: 
     val photos = remember(members) {
         members.associate { it.uid to it.photo?.let(Images::fromBytes) }
     }
-    val icons = remember(sorted, photos) {
-        IconStyle.entries.associateWith { drawIcon(it, sorted, photos) }
+    var background by remember { mutableStateOf(prefs.getInt("alapszin", WHITE)) }
+    val icons = remember(sorted, photos, background) {
+        IconStyle.entries.associateWith { drawIcon(it, sorted, photos, background) }
     }
 
     @Composable
@@ -94,7 +101,11 @@ fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: 
         Image(
             shown.asImageBitmap(),
             contentDescription = label,
-            modifier = modifier.size(size).clip(RoundedCornerShape(22.dp))
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(22.dp))
+                // Fehér alapnál is látsszon az ikon széle a világos háttéren
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
         )
     }
 
@@ -112,7 +123,7 @@ fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: 
                     .border(
                         2.dp,
                         if (option == style) MaterialTheme.colorScheme.primary
-                        else androidx.compose.ui.graphics.Color.Transparent,
+                        else Color.Transparent,
                         RoundedCornerShape(24.dp)
                     )
                     .clickable(onClickLabel = "Kiválasztás") {
@@ -124,6 +135,32 @@ fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: 
                 Preview(icons.getValue(option), option.label, 72.dp)
                 Text(option.label, style = MaterialTheme.typography.labelMedium)
             }
+        }
+    }
+    Text("Az ikon alapszíne", style = MaterialTheme.typography.titleMedium)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ICON_COLORS.forEach { (name, color) ->
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color(color))
+                    .border(
+                        if (background == color) 3.dp else 1.dp,
+                        if (background == color) MaterialTheme.colorScheme.primary else Color.Gray,
+                        CircleShape
+                    )
+                    .clickable {
+                        background = color
+                        prefs.edit().putInt("alapszin", color).apply()
+                        // A kint lévő ikon és widget azonnal átszíneződik
+                        applyIcon(context, drawIcon(style, sorted, photos, color), members)
+                    }
+                    .semantics { contentDescription = name }
+            )
         }
     }
     Text(
@@ -190,6 +227,18 @@ fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: 
     )
 }
 
+/** Csak a már kint lévő ikont és widgetet cseréli, újat nem tesz ki. */
+private fun applyIcon(context: Context, icon: Bitmap, members: List<Member>) {
+    if (members.isEmpty()) return
+    val pinned = HomeBadge.isPinned(context)
+    if (!pinned && FamilyWidget.ids(context).isEmpty()) return
+    HomeBadge.remember(context, icon)
+    FamilyWidget.draw(context)
+    if (pinned) {
+        ShortcutManagerCompat.updateShortcuts(context, listOf(HomeBadge.shortcut(context, icon)))
+    }
+}
+
 /** Az ikont elmenti, a kint lévő widgetet frissíti, ha még nincs, kitenni próbálja. */
 private fun putWidget(context: Context, icon: Bitmap) {
     HomeBadge.remember(context, icon)
@@ -223,6 +272,22 @@ private fun putOnHomeScreen(context: Context, icon: Bitmap) {
     }
 }
 
+private const val WHITE = 0xFFFFFFFF.toInt()
+private const val NAVY = 0xFF17213C.toInt()
+private val ICON_COLORS = listOf(
+    "Fehér" to WHITE,
+    "Sötétkék" to NAVY,
+    "Fekete" to 0xFF111111.toInt(),
+    "Lila" to 0xFF6A4FC4.toInt(),
+    "Kék" to 0xFF1E6FD9.toInt(),
+    "Türkiz" to 0xFF12908E.toInt(),
+    "Zöld" to 0xFF2E7D32.toInt(),
+    "Sárga" to 0xFFFFD54F.toInt(),
+    "Narancs" to 0xFFF57C00.toInt(),
+    "Piros" to 0xFFC62828.toInt(),
+    "Rózsaszín" to 0xFFF48FB1.toInt(),
+    "Világoskék" to 0xFFBBDEFB.toInt()
+)
 private const val NAVY_LIGHT = 0xFF243258.toInt()
 private const val NAVY_DARK = 0xFF090D18.toInt()
 private const val GOLD_LIGHT = 0xFFF0D9A4.toInt()
@@ -233,7 +298,8 @@ private const val INK = 0xFF1A1406.toInt()
 private fun drawIcon(
     style: IconStyle,
     members: List<Member>,
-    photos: Map<String, Bitmap?>
+    photos: Map<String, Bitmap?>,
+    background: Int
 ): Bitmap {
     val bitmap = Bitmap.createBitmap(FULL, FULL, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
@@ -241,7 +307,9 @@ private fun drawIcon(
     fun gradient(from: Int, to: Int, size: Float) =
         LinearGradient(0f, 0f, size, size, from, to, Shader.TileMode.CLAMP)
 
-    paint.shader = gradient(NAVY_LIGHT, NAVY_DARK, FULL.toFloat())
+    // A sötétkék a régi, átmenetes alap; a többi egyszínű
+    paint.color = background
+    if (background == NAVY) paint.shader = gradient(NAVY_LIGHT, NAVY_DARK, FULL.toFloat())
     canvas.drawRect(0f, 0f, FULL.toFloat(), FULL.toFloat(), paint)
 
     // Innen 100×100-as egységekben rajzol a látható rész közepére

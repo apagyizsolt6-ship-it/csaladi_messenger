@@ -1,3 +1,4 @@
+- A „Család” ikon alapja fehér, és a Beállításokban átszínezhető.
 - A „Család” parancsikonon is a sarokból kilógva látszik az olvasatlanok száma.
 - A „Család” widgeten az olvasatlanok száma a sarokban, kissé kilógva látszik.
 - Az üzenet értesítésében látszik a küldő profilképe.
