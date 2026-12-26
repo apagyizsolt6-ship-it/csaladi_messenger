@@ -1,5 +1,1 @@
-- A bejövő üzenetek buborékja is átszínezhető: a fejléc paletta ikonja alatt.
-- Fájlküldés 10 MB-ig, folyamatjelzővel.
-- Papírszkenner: + menü → Szkenner, PDF lesz belőle.
-- Tárhelyjelző és régi fájlok törlése: Beállítások → Tárhely.
-- Mentés a telefonra: Beállítások → Mentés a telefonra.
+- Javítva: képküldéskor a Küldés gomb nem látszott; mostantól felül van.

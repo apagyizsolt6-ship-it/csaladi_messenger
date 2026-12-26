@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -110,6 +112,18 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                 ) {
                     Text("Visszavonás")
                 }
+                Button(
+                    enabled = bitmap != null,
+                    onClick = {
+                        val source = bitmap ?: return@Button
+                        val untouched = original
+                        if (lines.isEmpty() && caption.isBlank() && untouched != null) {
+                            onSend(untouched)
+                        } else {
+                            onSend(Images.fit(render(source, lines, caption.trim())))
+                        }
+                    }
+                ) { Text("Küldés") }
             }
             val image = bitmap
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -177,19 +191,8 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(
-                enabled = image != null,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    val source = image ?: return@Button
-                    val untouched = original
-                    if (lines.isEmpty() && caption.isBlank() && untouched != null) {
-                        onSend(untouched)
-                    } else {
-                        onSend(Images.fit(render(source, lines, caption.trim())))
-                    }
-                }
-            ) { Text("Küldés") }
+            // Hely a telefon alsó gombjainak
+            Spacer(Modifier.height(48.dp))
         }
     }
 }
