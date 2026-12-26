@@ -38,6 +38,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import android.graphics.Typeface
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import hu.csalad.messenger.data.AppFont
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -61,7 +66,8 @@ fun MessengerTheme(content: @Composable () -> Unit) {
     }
     MaterialTheme(
         colorScheme = if (Look.premium) premiumScheme
-        else scheme(Look.color, isDark, Look.darkMode == DarkMode.BLACK)
+        else scheme(Look.color, isDark, Look.darkMode == DarkMode.BLACK),
+        typography = typography(Look.font)
     ) {
         // A választott betűméret a telefon saját beállítására szorzódik rá
         val density = LocalDensity.current
@@ -71,6 +77,34 @@ fun MessengerTheme(content: @Composable () -> Unit) {
         )
     }
 }
+
+/** A választott betűtípus minden szövegstílusra. */
+@Composable
+private fun typography(font: AppFont): Typography {
+    val family = remember(font) { fontFamily(font) } ?: return Typography()
+    val base = Typography()
+    fun TextStyle.styled() = copy(fontFamily = family)
+    return Typography(
+        displayLarge = base.displayLarge.styled(),
+        displayMedium = base.displayMedium.styled(),
+        displaySmall = base.displaySmall.styled(),
+        headlineLarge = base.headlineLarge.styled(),
+        headlineMedium = base.headlineMedium.styled(),
+        headlineSmall = base.headlineSmall.styled(),
+        titleLarge = base.titleLarge.styled(),
+        titleMedium = base.titleMedium.styled(),
+        titleSmall = base.titleSmall.styled(),
+        bodyLarge = base.bodyLarge.styled(),
+        bodyMedium = base.bodyMedium.styled(),
+        bodySmall = base.bodySmall.styled(),
+        labelLarge = base.labelLarge.styled(),
+        labelMedium = base.labelMedium.styled(),
+        labelSmall = base.labelSmall.styled()
+    )
+}
+
+fun fontFamily(font: AppFont): FontFamily? =
+    font.family?.let { FontFamily(Typeface.create(it, Typeface.NORMAL)) }
 
 private fun hsl(h: Float, s: Float, l: Float) = Color(hslArgb(h, s, l))
 

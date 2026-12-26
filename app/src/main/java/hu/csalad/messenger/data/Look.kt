@@ -28,6 +28,22 @@ enum class Spacing(val label: String, val padding: Int) {
     DENSE("Sűrű", 1), NORMAL("Közepes", 4), WIDE("Tágas", 7), WIDEST("Nagyon tágas", 11)
 }
 
+/** A buborék sarkai: nagy sarok és a küldő felőli „csőr”. */
+enum class BubbleShape(val label: String, val corner: Int, val tail: Int) {
+    CLASSIC("Alap", 18, 5), ROUND("Kerek", 24, 24), SOFT("Lágy", 12, 12),
+    SQUARE("Szögletes", 4, 4), SPEECH("Beszédbuborék", 18, 0)
+}
+
+/** A telefonon eleve meglévő betűtípusok; letölteni nem kell őket. */
+enum class AppFont(val label: String, val family: String?) {
+    DEFAULT("Alap", null), SANS("Sima", "sans-serif"), LIGHT("Vékony", "sans-serif-light"),
+    THIN("Hajszálvékony", "sans-serif-thin"), MEDIUM("Vastagabb", "sans-serif-medium"),
+    BLACK("Nagyon vastag", "sans-serif-black"), CONDENSED("Keskeny", "sans-serif-condensed"),
+    SMALLCAPS("Kiskapitális", "sans-serif-smallcaps"), SERIF("Talpas", "serif"),
+    MONO("Írógép", "monospace"), SERIF_MONO("Régi írógép", "serif-monospace"),
+    CASUAL("Laza kézírás", "casual"), CURSIVE("Folyóírás", "cursive")
+}
+
 /** A kinézet beállításai; csak ezen a telefonon érvényesek. */
 object Look {
     private const val PREFS = "kinezet"
@@ -46,6 +62,11 @@ object Look {
         private set
 
     var spacing by mutableStateOf(Spacing.NORMAL)
+        private set
+
+    var bubble by mutableStateOf(BubbleShape.CLASSIC)
+        private set
+    var font by mutableStateOf(AppFont.DEFAULT)
         private set
 
     /** A saját háttérkép, ha van kiválasztva. */
@@ -79,6 +100,20 @@ object Look {
             ?: TextSize.NORMAL
         spacing = Spacing.entries.firstOrNull { it.name == prefs.getString("spacing", null) }
             ?: Spacing.NORMAL
+        bubble = BubbleShape.entries.firstOrNull { it.name == prefs.getString("bubble", null) }
+            ?: BubbleShape.CLASSIC
+        font = AppFont.entries.firstOrNull { it.name == prefs.getString("font", null) }
+            ?: AppFont.DEFAULT
+    }
+
+    fun choose(context: Context, value: BubbleShape) {
+        bubble = value
+        prefs(context).edit().putString("bubble", value.name).apply()
+    }
+
+    fun choose(context: Context, value: AppFont) {
+        font = value
+        prefs(context).edit().putString("font", value.name).apply()
     }
 
     fun choose(context: Context, value: Spacing) {

@@ -156,7 +156,7 @@ service cloud.firestore {
           && request.resource.data.get('replyTo', '').size() <= 40
           && request.resource.data.sender == me()
           && request.resource.data.createdAt == request.time
-          && request.resource.data.kind in ['text', 'image', 'audio', 'location']
+          && request.resource.data.kind in ['text', 'image', 'audio', 'location', 'file']
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 4000
           && request.resource.data.reactions == {};

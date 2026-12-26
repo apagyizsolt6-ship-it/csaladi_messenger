@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import hu.csalad.messenger.service.Notifier
 import hu.csalad.messenger.ui.MessengerRoot
 import hu.csalad.messenger.ui.MessengerTheme
+import hu.csalad.messenger.ui.AppLock
+import hu.csalad.messenger.ui.LockGate
 
 class MainActivity : ComponentActivity() {
     /** Értesítésből megnyitandó csevegés. */
@@ -24,12 +26,31 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MessengerTheme {
-                MessengerRoot(
-                    requestedChat = requestedChat,
-                    onChatOpened = { requestedChat = null }
-                )
+                LockGate {
+                    MessengerRoot(
+                        requestedChat = requestedChat,
+                        onChatOpened = { requestedChat = null }
+                    )
+                }
             }
         }
+    }
+
+    @Deprecated("A rendszer ezen keresztül indítja a választókat")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        AppLock.picking()
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.shown()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.hidden()
     }
 
     override fun onNewIntent(intent: Intent) {

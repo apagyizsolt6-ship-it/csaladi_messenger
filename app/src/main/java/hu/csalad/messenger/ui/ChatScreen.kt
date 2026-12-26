@@ -86,6 +86,7 @@ import hu.csalad.messenger.data.FAMILY_CHAT
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Kind
 import hu.csalad.messenger.data.Look
+import hu.csalad.messenger.data.Options
 import hu.csalad.messenger.data.Wallpaper
 import hu.csalad.messenger.data.presenceLabel
 import hu.csalad.messenger.data.previewText
@@ -250,6 +251,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     var showImages by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
+    var editedImage by rememberSaveable(chatId) { mutableStateOf<String?>(null) }
     var isBusy by remember { mutableStateOf(false) }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -408,6 +410,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                             },
                             author = members.firstOrNull { it.uid == message.sender },
                             showAvatar = endsRun(message, messages.getOrNull(index - 1)),
+                            chatColor = Options.chatColor(chatId),
                             readers = heads[message.id].orEmpty()
                                 .mapNotNull { uid -> members.firstOrNull { it.uid == uid } },
                             player = player,
@@ -475,10 +478,11 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     replying = null
                     editing = null
                 },
-                onImage = { uri ->
+                onImage = { uri -> editedImage = uri.toString() },
+                onFile = { uri ->
                     launchTask {
-                        val bytes = Images.compress(context, uri)
-                        Repo.sendMedia(context, chatId, Kind.IMAGE, bytes, 0, ::toast)
+                        val (name, bytes) = readFile(context, uri)
+                        Repo.sendMedia(context, chatId, Kind.FILE, bytes, 0, ::toast, name)
                     }
                 },
                 onVoice = { bytes, duration ->
@@ -579,16 +583,25 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                         val lng = message.lng
                         if (lat != null && lng != null) Repo.sendLocation(target, lat, lng, ::toast)
                     }
-                    Kind.IMAGE, Kind.AUDIO -> {
+                    Kind.IMAGE, Kind.AUDIO, Kind.FILE -> {
                         val bytes = Repo.loadMedia(context, chatId, message.id).readBytes()
-                        Repo.sendMedia(context, target, message.kind, bytes, message.durationMs, ::toast)
+                        Repo.sendMedia(
+                            context, target, message.kind, bytes, message.durationMs, ::toast,
+                            message.text
+                        )
                     }
                 }
                 toast("Továbbítva")
             }
         }
     }
-    if (showColors) ColorSheet { showColors = false }
+    if (showColors) ColorSheet(chatId) { showColors = false }
+    editedImage?.let { image ->
+        ImageEditor(Uri.parse(image), onDismiss = { editedImage = null }) { bytes ->
+            editedImage = null
+            launchTask { Repo.sendMedia(context, chatId, Kind.IMAGE, bytes, 0, ::toast) }
+        }
+    }
     if (showImages) ChatImages(chatId, onOpen = { openImage = it }, onDismiss = { showImages = false })
     openImage?.let { message ->
         FullImage(chatId, message.id) { openImage = null }
@@ -601,6 +614,7 @@ private fun Composer(
     isBusy: Boolean,
     onText: (String) -> Unit,
     onImage: (Uri) -> Unit,
+    onFile: (Uri) -> Unit,
     onVoice: (ByteArray, Long) -> Unit,
     onLocation: () -> Unit,
     toast: (String) -> Unit,
@@ -682,6 +696,9 @@ private fun Composer(
     val gallery = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri -> if (uri != null) onImage(uri) }
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onFile(uri) }
     val camera = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { isTaken -> cameraUri?.let { if (isTaken) onImage(Uri.parse(it)) } }
@@ -778,6 +795,10 @@ private fun Composer(
             onLocation = {
                 isMenuOpen = false
                 isAskingLocation = true
+            },
+            onFile = {
+                isMenuOpen = false
+                filePicker.launch(arrayOf("*/*"))
             }
         )
     }
@@ -803,18 +824,32 @@ private fun Composer(
             TextField(
                 value = text,
                 onValueChange = {
+                    // Az „Enter küld” az új sor jeléből veszi észre a küldést
+                    val isEnter = Options.enterSends && it.length == text.length + 1 &&
+                        it.count { c -> c == '\n' } == text.count { c -> c == '\n' } + 1
+                    if (isEnter) {
+                        if (text.isNotBlank()) {
+                            stopTyping()
+                            onText(text.trim())
+                            if (editing == null) text = ""
+                        }
+                        return@TextField
+                    }
                     text = it.take(4000)
                     val time = System.currentTimeMillis()
                     if (text.isBlank() && editing == null) {
                         stopTyping()
-                    } else if (editing == null && time - sentTypingAt > 4_000) {
+                    } else if (Options.sendTyping && editing == null && time - sentTypingAt > 4_000) {
                         sentTypingAt = time
                         Repo.setTyping(chatId, true)
                     }
                 },
                 placeholder = { Text("Üzenet") },
                 maxLines = 5,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (Options.capitalize) KeyboardCapitalization.Sentences
+                    else KeyboardCapitalization.None
+                ),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,

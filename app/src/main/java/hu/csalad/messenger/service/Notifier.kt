@@ -18,6 +18,8 @@ import hu.csalad.messenger.MainActivity
 import hu.csalad.messenger.R
 import hu.csalad.messenger.data.Chat
 import hu.csalad.messenger.data.FAMILY_CHAT
+import hu.csalad.messenger.data.Options
+import hu.csalad.messenger.data.Vibe
 
 object Notifier {
     const val EXTRA_CHAT = "chatId"
@@ -67,7 +69,7 @@ object Notifier {
             val sender = names[chat.lastSender] ?: "Új üzenet"
             manager.notify(
                 chat.id, 0,
-                NotificationCompat.Builder(context, MESSAGES)
+                NotificationCompat.Builder(context, channelFor(context, chat.lastSender))
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(if (chat.id == FAMILY_CHAT) "$sender · Család" else sender)
                     .setContentText(chat.lastText)
@@ -85,6 +87,31 @@ object Notifier {
             )
             prefs.edit().putLong(chat.id, chat.lastAt).apply()
         }
+    }
+
+    /**
+     * Android 8 óta a rezgés a csatornához tartozik, ezért minden mintának saját csatornája van.
+     * A hangot az „Üzenetek” csatornáról veszi át; ha az megváltozik, a csatorna is újra készül.
+     */
+    private fun channelFor(context: Context, sender: String): String {
+        val vibe = Options.vibe(sender)
+        val pattern = vibe.pattern ?: return MESSAGES
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val base = manager.getNotificationChannel(MESSAGES) ?: return MESSAGES
+        val prefix = "rezges_${vibe.name}_"
+        val id = prefix + "${base.sound}|${base.importance}".hashCode()
+        if (manager.getNotificationChannel(id) == null) {
+            manager.notificationChannels.filter { it.id.startsWith(prefix) }
+                .forEach { manager.deleteNotificationChannel(it.id) }
+            manager.createNotificationChannel(
+                NotificationChannel(id, "Üzenetek: ${vibe.label}", base.importance).apply {
+                    setSound(base.sound, base.audioAttributes)
+                    enableVibration(vibe != Vibe.NONE)
+                    if (vibe != Vibe.NONE) vibrationPattern = pattern
+                }
+            )
+        }
+        return id
     }
 
     private fun replyAction(context: Context, chatId: String): NotificationCompat.Action {

@@ -89,6 +89,9 @@ import androidx.compose.ui.window.DialogProperties
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Kind
 import hu.csalad.messenger.data.Look
+import hu.csalad.messenger.data.ColorChoice
+import hu.csalad.messenger.data.Options
+import hu.csalad.messenger.data.isOnlyEmoji
 import hu.csalad.messenger.data.Message
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.VoicePlayer
@@ -110,6 +113,7 @@ fun MessageBubble(
     senderName: String?,
     author: Member?,
     showAvatar: Boolean,
+    chatColor: ColorChoice?,
     readers: List<Member>,
     player: VoicePlayer,
     onLongPress: () -> Unit,
@@ -127,6 +131,7 @@ fun MessageBubble(
     var drag by remember { mutableFloatStateOf(0f) }
     val replyAt = with(LocalDensity.current) { 56.dp.toPx() }
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     // Jobbra húzva válasz az üzenetre
     val swipe = if (message.kind == Kind.DELETED) Modifier else Modifier.draggable(
         orientation = Orientation.Horizontal,
@@ -143,14 +148,24 @@ fun MessageBubble(
         }
     )
     // A saját buborék a választott színt (vagy átmenetet) kapja, fehér betűvel
-    val background: Brush = if (isMine) fillBrush() else SolidColor(colors.surfaceContainer)
-    val foreground = if (isMine) onFill() else colors.onSurface
-    val muted = if (isMine) onFill().copy(alpha = 0.85f) else colors.onSurfaceVariant
+    val ink = if (chatColor == null) onFill() else Color.White
+    // A magában álló emoji nagyban, buborék nélkül jelenik meg
+    val isBig = Options.bigEmoji && message.kind == Kind.TEXT && message.replyTo == null &&
+        isOnlyEmoji(message.text)
+    val background: Brush = when {
+        isBig -> SolidColor(Color.Transparent)
+        isMine -> fillBrush(chatColor)
+        else -> SolidColor(colors.surfaceContainer)
+    }
+    val foreground = if (isMine) ink else colors.onSurface
+    val muted = if (isMine) ink.copy(alpha = 0.85f) else colors.onSurfaceVariant
+    val corner = Look.bubble.corner.dp
+    val tail = Look.bubble.tail.dp
     val shape = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomStart = if (isMine) 18.dp else 5.dp,
-        bottomEnd = if (isMine) 5.dp else 18.dp
+        topStart = corner,
+        topEnd = corner,
+        bottomStart = if (isMine) corner else tail,
+        bottomEnd = if (isMine) tail else corner
     )
 
     Column(
@@ -185,7 +200,7 @@ fun MessageBubble(
             Column(
                 modifier = Modifier
                     .widthIn(max = 260.dp)
-                    .shadow(if (isMine) 0.dp else 1.dp, shape)
+                    .shadow(if (isMine || isBig) 0.dp else 1.dp, shape)
                     .clip(shape)
                     .background(background)
                     .border(
@@ -198,6 +213,15 @@ fun MessageBubble(
                             when (message.kind) {
                                 Kind.TEXT -> showTime = !showTime
                                 Kind.IMAGE -> onOpenImage()
+                                Kind.FILE -> scope.launch {
+                                    try {
+                                        openFile(context, chatId, message.id, message.text)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, Repo.describe(e), Toast.LENGTH_LONG).show()
+                                    }
+                                }
                                 Kind.LOCATION -> {
                                     val lat = message.lat
                                     val lng = message.lng
@@ -227,7 +251,7 @@ fun MessageBubble(
                                 quotedName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isMine) onFill() else colors.primary
+                                color = if (isMine) ink else colors.primary
                             )
                         }
                         Text(
@@ -243,8 +267,8 @@ fun MessageBubble(
                     Kind.TEXT -> Text(
                         linked(message.text),
                         color = foreground,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
+                        fontSize = if (isBig) 46.sp else 15.sp,
+                        lineHeight = if (isBig) 56.sp else 20.sp,
                         modifier = inset
                     )
                     Kind.IMAGE -> Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
@@ -254,6 +278,10 @@ fun MessageBubble(
                     Kind.LOCATION -> Column(modifier = inset) {
                         Text("📍 Itt vagyok", color = foreground, fontWeight = FontWeight.SemiBold)
                         Text("Koppints a térképhez", color = foreground, fontSize = 13.sp)
+                    }
+                    Kind.FILE -> Column(modifier = inset) {
+                        Text("📄 ${message.text}", color = foreground, fontWeight = FontWeight.SemiBold)
+                        Text("Koppints a megnyitáshoz", color = muted, fontSize = 13.sp)
                     }
                     Kind.DELETED -> Text(
                         "Törölt üzenet",

@@ -34,6 +34,12 @@ object Images {
             bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         }
 
+        fit(bitmap)
+    }
+
+    /** Addig tömörít és kicsinyít, amíg belefér a megengedett méretbe. */
+    fun fit(source: Bitmap): ByteArray {
+        var bitmap = source
         var quality = 82
         var result = jpeg(bitmap, quality)
         while (result.size > MAX_BYTES) {
@@ -49,7 +55,7 @@ object Images {
             }
             result = jpeg(bitmap, quality)
         }
-        result
+        return result
     }
 
     /** Négyzetes, kicsi profilkép, hogy elférjen a tag adatai között. */

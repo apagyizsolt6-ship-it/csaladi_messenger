@@ -1,1 +1,7 @@
-„Család” widget a kezdőképernyőre, rajta az olvasatlan üzenetek száma: Beállítások → Kezdőképernyő ikon → Widget kitétele.
+- Saját buborékszín csevegésenként: a fejléc paletta ikonja alatt.
+- Buborékformák és 13 féle betűtípus: Beállítások → Betűk és buborékok.
+- Zár PIN-kóddal, ujjlenyomattal: Beállítások → Biztonság.
+- Küldés előtt rajzolhatsz a képre, és feliratot írhatsz rá.
+- Fájlküldés kb. 900 KB-ig: + menü → Fájl.
+- Saját gyorsválaszok, Enter küldés, nagy emoji, „éppen ír” ki-be: Beállítások → Gépelés és gyorsválaszok.
+- Rezgés személyenként: Beállítások → Értesítések és hívás.

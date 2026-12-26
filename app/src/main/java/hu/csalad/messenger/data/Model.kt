@@ -17,6 +17,7 @@ object Kind {
     const val AUDIO = "audio"
     const val LOCATION = "location"
     const val DELETED = "deleted"
+    const val FILE = "file"
 }
 
 class Member(val uid: String, val name: String, val photo: ByteArray? = null)
@@ -63,6 +64,7 @@ fun previewText(kind: String, text: String): String = when (kind) {
     Kind.AUDIO -> "🎤 Hangüzenet"
     Kind.LOCATION -> "📍 Tartózkodási hely"
     Kind.DELETED -> "Törölt üzenet"
+    Kind.FILE -> "📄 ${text.take(100)}"
     else -> text.replace('\n', ' ').take(120)
 }
 

@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import hu.csalad.messenger.data.Options
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Kind
 import hu.csalad.messenger.data.Look
@@ -245,8 +247,6 @@ private fun Chip(text: String, isStrong: Boolean = false, enabled: Boolean = tru
     }
 }
 
-private val QUICK_REPLIES = listOf("Hazaértem", "Indulok", "Szeretlek")
-
 @Composable
 private fun QuickReplies(onSend: (String) -> Unit) {
     Row(
@@ -256,7 +256,7 @@ private fun QuickReplies(onSend: (String) -> Unit) {
             .padding(start = 10.dp, end = 10.dp, top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        QUICK_REPLIES.forEach { reply -> Chip(reply, isStrong = true) { onSend(reply) } }
+        Options.quickReplies.forEach { reply -> Chip(reply, isStrong = true) { onSend(reply) } }
     }
 }
 
@@ -266,7 +266,8 @@ fun AttachTiles(
     onQuickReply: ((String) -> Unit)?,
     onGallery: () -> Unit,
     onCamera: () -> Unit,
-    onLocation: () -> Unit
+    onLocation: () -> Unit,
+    onFile: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -283,6 +284,7 @@ fun AttachTiles(
                 Tile("Galéria", Icons.Outlined.Image, Modifier.weight(1f), onGallery)
                 Tile("Kamera", Icons.Outlined.PhotoCamera, Modifier.weight(1f), onCamera)
                 Tile("Hol vagyok", Icons.Outlined.LocationOn, Modifier.weight(1f), onLocation)
+                Tile("Fájl", Icons.Outlined.Description, Modifier.weight(1f), onFile)
             }
         }
     }

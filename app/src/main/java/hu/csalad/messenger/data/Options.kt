@@ -1,0 +1,106 @@
+package hu.csalad.messenger.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+enum class Vibe(val label: String, val pattern: LongArray?) {
+    DEFAULT("Alap", null),
+    LONG("Két hosszú", longArrayOf(0, 600, 250, 600)),
+    SHORT("Három rövid", longArrayOf(0, 120, 120, 120, 120, 120)),
+    MIXED("Hosszú-rövid", longArrayOf(0, 600, 200, 120)),
+    HEART("Szívdobbanás", longArrayOf(0, 100, 100, 100, 500, 100, 100, 100)),
+    NONE("Nincs", longArrayOf(0))
+}
+
+/** Gyorsválaszok, gépelés, csevegésenkénti szín és rezgés; csak ezen a telefonon érvényesek. */
+object Options {
+    var quickReplies by mutableStateOf(listOf("Hazaértem", "Indulok", "Szeretlek"))
+        private set
+    var enterSends by mutableStateOf(false)
+        private set
+    var bigEmoji by mutableStateOf(true)
+        private set
+    var capitalize by mutableStateOf(true)
+        private set
+    var sendTyping by mutableStateOf(true)
+        private set
+    private val chatColors = mutableStateMapOf<String, ColorChoice>()
+    private val vibes = mutableStateMapOf<String, Vibe>()
+
+    private fun prefs(context: Context) = context.getSharedPreferences("egyeb", Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        val prefs = prefs(context)
+        prefs.getString("replies", null)?.let { saved ->
+            quickReplies = saved.split("\n").filter { it.isNotBlank() }
+        }
+        enterSends = prefs.getBoolean("enter", false)
+        bigEmoji = prefs.getBoolean("bigEmoji", true)
+        capitalize = prefs.getBoolean("capital", true)
+        sendTyping = prefs.getBoolean("typing", true)
+        for ((key, value) in prefs.all) {
+            if (value !is String) continue
+            if (key.startsWith("color_")) {
+                decode(value)?.let { chatColors[key.removePrefix("color_")] = it }
+            } else if (key.startsWith("vibe_")) {
+                Vibe.entries.firstOrNull { it.name == value }
+                    ?.let { vibes[key.removePrefix("vibe_")] = it }
+            }
+        }
+    }
+
+    fun setQuickReplies(context: Context, replies: List<String>) {
+        quickReplies = replies.map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.take(20)
+        prefs(context).edit().putString("replies", quickReplies.joinToString("\n")).apply()
+    }
+
+    fun setEnterSends(context: Context, value: Boolean) {
+        enterSends = value
+        prefs(context).edit().putBoolean("enter", value).apply()
+    }
+
+    fun setBigEmoji(context: Context, value: Boolean) {
+        bigEmoji = value
+        prefs(context).edit().putBoolean("bigEmoji", value).apply()
+    }
+
+    fun setCapitalize(context: Context, value: Boolean) {
+        capitalize = value
+        prefs(context).edit().putBoolean("capital", value).apply()
+    }
+
+    fun setSendTyping(context: Context, value: Boolean) {
+        sendTyping = value
+        prefs(context).edit().putBoolean("typing", value).apply()
+    }
+
+    fun chatColor(chatId: String): ColorChoice? = chatColors[chatId]
+
+    /** A null visszaállítja az alapszínt. */
+    fun setChatColor(context: Context, chatId: String, color: ColorChoice?) {
+        if (color == null) {
+            chatColors.remove(chatId)
+            prefs(context).edit().remove("color_$chatId").apply()
+        } else {
+            chatColors[chatId] = color
+            val saved = listOf(color.hue, color.sat, color.lig, color.hue2 ?: -1f).joinToString(";")
+            prefs(context).edit().putString("color_$chatId", saved).apply()
+        }
+    }
+
+    private fun decode(value: String): ColorChoice? {
+        val parts = value.split(';').mapNotNull { it.toFloatOrNull() }
+        if (parts.size != 4) return null
+        return ColorChoice("", parts[0], parts[1], parts[2], parts[3].takeIf { it >= 0f })
+    }
+
+    fun vibe(uid: String): Vibe = vibes[uid] ?: Vibe.DEFAULT
+
+    fun setVibe(context: Context, uid: String, vibe: Vibe) {
+        vibes[uid] = vibe
+        prefs(context).edit().putString("vibe_$uid", vibe.name).apply()
+    }
+}

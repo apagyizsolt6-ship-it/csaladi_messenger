@@ -316,11 +316,12 @@ object Repo {
         kind: String,
         bytes: ByteArray,
         durationMs: Long,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        text: String = ""
     ) {
         val id = messagesCol(chatId).document().id
         withContext(Dispatchers.IO) { mediaFile(context, id).writeBytes(bytes) }
-        send(chatId, kind, "", mapOf("durationMs" to durationMs), bytes, id, onError)
+        send(chatId, kind, text, mapOf("durationMs" to durationMs), bytes, id, onError)
     }
 
     /**
@@ -394,7 +395,8 @@ object Repo {
                     "durationMs" to FieldValue.delete()
                 )
             )
-            if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO) {
+            if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO ||
+                message.kind == Kind.FILE) {
                 batch.delete(mediaDoc(chatId, message.id))
             }
             if (isLast) {

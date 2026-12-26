@@ -1,5 +1,11 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import hu.csalad.messenger.data.Options
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +52,7 @@ import hu.csalad.messenger.data.hslArgb
 /** Alulról felcsúszó színskála a csevegés fejlécéből. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ColorSheet(onDismiss: () -> Unit) {
+fun ColorSheet(chatId: String, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -68,9 +74,47 @@ fun ColorSheet(onDismiss: () -> Unit) {
                 )
                 Button(onClick = onDismiss) { Text("Kész") }
             }
+            ChatColorPicker(chatId)
+            Text("Az egész app színe", style = MaterialTheme.typography.titleMedium)
             ColorScale()
             Text("Csevegés háttere", style = MaterialTheme.typography.titleMedium)
             WallpaperPicker()
+        }
+    }
+}
+
+/** Saját buborékszín csak ennél a csevegésnél. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatColorPicker(chatId: String) {
+    val context = LocalContext.current
+    val chosen = Options.chatColor(chatId)
+    Text("Csak ennél a csevegésnél", style = MaterialTheme.typography.titleMedium)
+    FilterChip(
+        selected = chosen == null,
+        onClick = { Options.setChatColor(context, chatId, null) },
+        label = { Text("Az app színe") }
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        (BASE_COLORS.filterIndexed { index, _ -> index % 2 == 0 } + GRADIENT_COLORS).forEach { choice ->
+            val isChosen = chosen != null && chosen.hue == choice.hue && chosen.sat == choice.sat &&
+                chosen.lig == choice.lig && chosen.hue2 == choice.hue2
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(fillBrush(choice))
+                    .border(
+                        if (isChosen) 3.dp else 0.dp,
+                        if (isChosen) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                        CircleShape
+                    )
+                    .clickable { Options.setChatColor(context, chatId, choice) }
+                    .semantics { contentDescription = choice.name }
+            )
         }
     }
 }

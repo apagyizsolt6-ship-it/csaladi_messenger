@@ -200,8 +200,12 @@ fun SettingsScreen(
             Section("Kinézet", "Színek, világos vagy sötét") {
                 ColorScale()
             }
-            Section("Betűméret és térköz", "Betűk nagysága, hely az üzenetek között") {
+            Section("Betűk és buborékok", "Betűtípus, méret, buborékforma, térköz") {
+                FontAndBubblePicker()
                 TextSizePicker()
+            }
+            Section("Gépelés és gyorsválaszok", "Enter, emoji, saját mondatok") {
+                TypingSettings()
             }
             Section("Csevegés háttere", "Sima, színes vagy kép") {
                 WallpaperPicker()
@@ -211,6 +215,10 @@ fun SettingsScreen(
             }
             Section("Értesítések és hívás", "Csengőhang, Ne zavarj, akkumulátor") {
                 AlertSettings()
+                VibrationSettings(members.filter { it.uid != me })
+            }
+            Section("Biztonság", "PIN-kód, ujjlenyomat") {
+                AppLockSettings()
             }
             Section("Család", "Meghívókód, tagok") {
                 Text("Meghívókód", style = MaterialTheme.typography.titleMedium)
