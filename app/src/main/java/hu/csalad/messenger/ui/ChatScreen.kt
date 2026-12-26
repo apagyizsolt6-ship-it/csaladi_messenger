@@ -455,6 +455,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 TypingBubble(if (other != null) null else typing.joinToString())
             }
             if (isBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            Uploads.Progress(chatId)
             Composer(
                 chatId = chatId,
                 isBusy = isBusy,
@@ -479,12 +480,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     editing = null
                 },
                 onImage = { uri -> editedImage = uri.toString() },
-                onFile = { uri ->
-                    launchTask {
-                        val (name, bytes) = readFile(context, uri)
-                        Repo.sendMedia(context, chatId, Kind.FILE, bytes, 0, ::toast, name)
-                    }
-                },
+                onFile = { uri, name -> Uploads.send(context, chatId, uri, name) },
                 onVoice = { bytes, duration ->
                     launchTask {
                         Repo.sendMedia(context, chatId, Kind.AUDIO, bytes, duration, ::toast)
@@ -584,7 +580,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                         if (lat != null && lng != null) Repo.sendLocation(target, lat, lng, ::toast)
                     }
                     Kind.IMAGE, Kind.AUDIO, Kind.FILE -> {
-                        val bytes = Repo.loadMedia(context, chatId, message.id).readBytes()
+                        val bytes = Repo.loadMedia(context, chatId, message.id, message.parts)
+                            .readBytes()
                         Repo.sendMedia(
                             context, target, message.kind, bytes, message.durationMs, ::toast,
                             message.text
@@ -614,7 +611,7 @@ private fun Composer(
     isBusy: Boolean,
     onText: (String) -> Unit,
     onImage: (Uri) -> Unit,
-    onFile: (Uri) -> Unit,
+    onFile: (Uri, String?) -> Unit,
     onVoice: (ByteArray, Long) -> Unit,
     onLocation: () -> Unit,
     toast: (String) -> Unit,
@@ -698,7 +695,13 @@ private fun Composer(
     ) { uri -> if (uri != null) onImage(uri) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) onFile(uri) }
+    ) { uri -> if (uri != null) onFile(uri, null) }
+    val scanner = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pdf = scannedPdf(result.data)
+        if (pdf != null) onFile(pdf, scanName())
+    }
     val camera = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { isTaken -> cameraUri?.let { if (isTaken) onImage(Uri.parse(it)) } }
@@ -799,6 +802,10 @@ private fun Composer(
             onFile = {
                 isMenuOpen = false
                 filePicker.launch(arrayOf("*/*"))
+            },
+            onScan = {
+                isMenuOpen = false
+                startScan(context, toast) { request -> scanner.launch(request) }
             }
         )
     }

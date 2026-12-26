@@ -119,6 +119,7 @@ private fun Home(
 ) {
     val context = LocalContext.current
     var screen by rememberSaveable(me) { mutableStateOf(LIST) }
+    LaunchedEffect(me) { autoClean(context, me) }
     val membersFlow = remember(me) { Repo.membersFlow() }
     val members by membersFlow.collectAsStateWithLifecycle(emptyList())
 

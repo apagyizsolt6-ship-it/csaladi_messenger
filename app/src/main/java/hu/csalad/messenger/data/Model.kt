@@ -48,7 +48,11 @@ data class Message(
     val reactions: Map<String, String>,
     val isPending: Boolean,
     val replyTo: String? = null,
-    val isEdited: Boolean = false
+    val isEdited: Boolean = false,
+    /** Fájl mérete bájtban; a régi üzeneteknél 0. */
+    val size: Long = 0,
+    /** Hány darabban van fent a nagy fájl; 0, ha egyben. */
+    val parts: Int = 0
 )
 
 /** Két ember csevegése; mindkét oldalról ugyanaz az azonosító jön ki. */

@@ -1,5 +1,10 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import hu.csalad.messenger.data.Options
@@ -74,11 +79,66 @@ fun ColorSheet(chatId: String, onDismiss: () -> Unit) {
                 )
                 Button(onClick = onDismiss) { Text("Kész") }
             }
+            TheirColorPicker(chatId)
             ChatColorPicker(chatId)
             Text("Az egész app színe", style = MaterialTheme.typography.titleMedium)
             ColorScale()
             Text("Csevegés háttere", style = MaterialTheme.typography.titleMedium)
             WallpaperPicker()
+        }
+    }
+}
+
+private val THEIR_COLORS = listOf(
+    "Fehér" to 0xFFFFFFFF, "Rózsaszín" to 0xFFFFD9E6, "Barack" to 0xFFFFE0C7,
+    "Vajsárga" to 0xFFFFF1B8, "Menta" to 0xFFCDEEDB, "Égkék" to 0xFFD2E8FF,
+    "Levendula" to 0xFFE3D7FB, "Szürke" to 0xFFE1E3E8, "Korall" to 0xFFE8607A,
+    "Zöld" to 0xFF2F8F66, "Kék" to 0xFF2F6FD0, "Sötét" to 0xFF2B2D3A
+)
+
+/** A bejövő üzenetek buborékjának színe, az egész appra vagy csak erre a csevegésre. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TheirColorPicker(chatId: String) {
+    val context = LocalContext.current
+    var onlyHere by remember { mutableStateOf(Options.hasOwnTheirs(chatId)) }
+    val chosen = Options.theirs(chatId)
+    val target = if (onlyHere) chatId else null
+    Text("A bejövő üzenetek buborékja", style = MaterialTheme.typography.titleMedium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Csak ennél a csevegésnél", Modifier.weight(1f))
+        Switch(
+            checked = onlyHere,
+            onCheckedChange = {
+                onlyHere = it
+                if (!it) Options.setTheirs(context, chatId, null)
+            }
+        )
+    }
+    FilterChip(
+        selected = chosen == null,
+        // Egy csevegésnél a 0 jelzi, hogy itt az alap kell, akkor is, ha máshol színes
+        onClick = { Options.setTheirs(context, target, if (onlyHere) 0L else null) },
+        label = { Text("Alap") }
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        THEIR_COLORS.forEach { (name, color) ->
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color(color))
+                    .border(
+                        if (chosen == color) 3.dp else 1.dp,
+                        if (chosen == color) MaterialTheme.colorScheme.primary else Color.Gray,
+                        CircleShape
+                    )
+                    .clickable { Options.setTheirs(context, target, color) }
+                    .semantics { contentDescription = name }
+            )
         }
     }
 }
@@ -89,7 +149,7 @@ fun ColorSheet(chatId: String, onDismiss: () -> Unit) {
 private fun ChatColorPicker(chatId: String) {
     val context = LocalContext.current
     val chosen = Options.chatColor(chatId)
-    Text("Csak ennél a csevegésnél", style = MaterialTheme.typography.titleMedium)
+    Text("A te buborékod ennél a csevegésnél", style = MaterialTheme.typography.titleMedium)
     FilterChip(
         selected = chosen == null,
         onClick = { Options.setChatColor(context, chatId, null) },

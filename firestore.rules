@@ -151,7 +151,11 @@ service cloud.firestore {
         allow read: if inChat(chatId);
         allow create: if inChat(chatId)
           && request.resource.data.keys().hasOnly(
-            ['sender', 'kind', 'text', 'createdAt', 'reactions', 'lat', 'lng', 'durationMs', 'replyTo'])
+            ['sender', 'kind', 'text', 'createdAt', 'reactions', 'lat', 'lng', 'durationMs', 'replyTo',
+              'size', 'parts'])
+          && request.resource.data.get('size', 0) is int
+          && request.resource.data.get('parts', 0) is int
+          && request.resource.data.get('parts', 0) <= 12
           && request.resource.data.get('replyTo', '') is string
           && request.resource.data.get('replyTo', '').size() <= 40
           && request.resource.data.sender == me()
@@ -178,7 +182,7 @@ service cloud.firestore {
           // Saját üzenet törlése
           || (resource.data.sender == me()
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['kind', 'text', 'reactions', 'lat', 'lng', 'durationMs'])
+              .hasOnly(['kind', 'text', 'reactions', 'lat', 'lng', 'durationMs', 'size', 'parts'])
             && request.resource.data.kind == 'deleted'
             && request.resource.data.text == '')
         );

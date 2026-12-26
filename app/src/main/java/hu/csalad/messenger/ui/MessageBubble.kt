@@ -92,6 +92,8 @@ import hu.csalad.messenger.data.Look
 import hu.csalad.messenger.data.ColorChoice
 import hu.csalad.messenger.data.Options
 import hu.csalad.messenger.data.isOnlyEmoji
+import hu.csalad.messenger.data.sizeLabel
+import androidx.compose.ui.graphics.luminance
 import hu.csalad.messenger.data.Message
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.VoicePlayer
@@ -152,13 +154,16 @@ fun MessageBubble(
     // A magában álló emoji nagyban, buborék nélkül jelenik meg
     val isBig = Options.bigEmoji && message.kind == Kind.TEXT && message.replyTo == null &&
         isOnlyEmoji(message.text)
+    val theirs = if (isMine) null else Options.theirs(chatId)?.let { Color(it) }
     val background: Brush = when {
         isBig -> SolidColor(Color.Transparent)
         isMine -> fillBrush(chatColor)
-        else -> SolidColor(colors.surfaceContainer)
+        else -> SolidColor(theirs ?: colors.surfaceContainer)
     }
-    val foreground = if (isMine) ink else colors.onSurface
-    val muted = if (isMine) ink.copy(alpha = 0.85f) else colors.onSurfaceVariant
+    val theirInk = theirs?.let { if (it.luminance() < 0.4f) Color.White else Color(0xFF1A1A22) }
+    val foreground = if (isMine) ink else theirInk ?: colors.onSurface
+    val muted = if (isMine) ink.copy(alpha = 0.85f)
+    else theirInk?.copy(alpha = 0.8f) ?: colors.onSurfaceVariant
     val corner = Look.bubble.corner.dp
     val tail = Look.bubble.tail.dp
     val shape = RoundedCornerShape(
@@ -215,7 +220,10 @@ fun MessageBubble(
                                 Kind.IMAGE -> onOpenImage()
                                 Kind.FILE -> scope.launch {
                                     try {
-                                        openFile(context, chatId, message.id, message.text)
+                                        if (message.parts > 0 && Repo.cachedSize(context, message.id) == 0L) {
+                                            Toast.makeText(context, "Letöltés…", Toast.LENGTH_SHORT).show()
+                                        }
+                                        openFile(context, chatId, message.id, message.text, message.parts)
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -241,6 +249,7 @@ fun MessageBubble(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 if (isMine) Color.Black.copy(alpha = 0.2f)
+                                else if (theirs != null) Color.Black.copy(alpha = 0.12f)
                                 else colors.surfaceContainerHighest
                             )
                             .clickable(onClick = onQuoteClick)
@@ -251,7 +260,7 @@ fun MessageBubble(
                                 quotedName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isMine) ink else colors.primary
+                                color = if (isMine) ink else theirInk ?: colors.primary
                             )
                         }
                         Text(
@@ -274,14 +283,15 @@ fun MessageBubble(
                     Kind.IMAGE -> Box(Modifier.padding(6.dp).clip(RoundedCornerShape(17.dp))) {
                         ChatImage(chatId, message.id)
                     }
-                    Kind.AUDIO -> VoiceRow(chatId, message, player, isMine)
+                    Kind.AUDIO -> VoiceRow(chatId, message, player, isMine, foreground)
                     Kind.LOCATION -> Column(modifier = inset) {
                         Text("📍 Itt vagyok", color = foreground, fontWeight = FontWeight.SemiBold)
                         Text("Koppints a térképhez", color = foreground, fontSize = 13.sp)
                     }
                     Kind.FILE -> Column(modifier = inset) {
                         Text("📄 ${message.text}", color = foreground, fontWeight = FontWeight.SemiBold)
-                        Text("Koppints a megnyitáshoz", color = muted, fontSize = 13.sp)
+                        val size = if (message.size > 0) "${sizeLabel(message.size)} · " else ""
+                        Text("${size}Koppints a megnyitáshoz", color = muted, fontSize = 13.sp)
                     }
                     Kind.DELETED -> Text(
                         "Törölt üzenet",
@@ -408,12 +418,18 @@ private fun ChatImage(chatId: String, messageId: String) {
 }
 
 @Composable
-private fun VoiceRow(chatId: String, message: Message, player: VoicePlayer, isMine: Boolean) {
+private fun VoiceRow(
+    chatId: String,
+    message: Message,
+    player: VoicePlayer,
+    isMine: Boolean,
+    textColor: Color
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isPlaying = player.playingId == message.id
     val colors = MaterialTheme.colorScheme
-    val color = if (isMine) onFill() else colors.onSurface
+    val color = if (isMine) onFill() else textColor
     Row(
         modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

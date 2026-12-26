@@ -38,6 +38,8 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 enum class Membership { UNKNOWN, NONE, MEMBER }
 
@@ -108,6 +110,10 @@ object Repo {
         snapshot.documents
             .map { Member(it.id, it.getString("name").orEmpty(), it.getBlob("photo")?.toBytes()) }
             .sortedBy { it.name.lowercase() }
+    }
+
+    suspend fun memberList(): List<Member> = membersCol.get().await().documents.map {
+        Member(it.id, it.getString("name").orEmpty())
     }
 
     fun configFlow(): Flow<FamilyConfig?> = configDoc.live().map { doc ->
@@ -321,7 +327,73 @@ object Repo {
     ) {
         val id = messagesCol(chatId).document().id
         withContext(Dispatchers.IO) { mediaFile(context, id).writeBytes(bytes) }
-        send(chatId, kind, text, mapOf("durationMs" to durationMs), bytes, id, onError)
+        // A méretet csak a fájloknál küldjük, a kép és a hang a régi szabályokkal is megy
+        val extra: Map<String, Any> =
+            if (kind == Kind.FILE) mapOf("durationMs" to durationMs, "size" to bytes.size.toLong())
+            else mapOf("durationMs" to durationMs)
+        if (chunkCount(bytes.size) == 0) {
+            send(chatId, kind, text, extra, bytes, id, onError)
+        } else {
+            sendChunks(chatId, kind, text, extra, bytes, id, {}, onError)
+        }
+    }
+
+    /**
+     * Nagy fájl: előbb a darabok mennek fel egyenként, utána az üzenet. Ehhez net kell.
+     * Ha valami nem sikerül, a már feltöltött darabokat eltakarítja.
+     */
+    suspend fun sendLargeFile(
+        context: Context,
+        chatId: String,
+        name: String,
+        bytes: ByteArray,
+        onProgress: (Int) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val id = messagesCol(chatId).document().id
+        withContext(Dispatchers.IO) { mediaFile(context, id).writeBytes(bytes) }
+        sendChunks(
+            chatId, Kind.FILE, name, mapOf("size" to bytes.size.toLong()), bytes, id,
+            onProgress, onError
+        )
+    }
+
+    private suspend fun sendChunks(
+        chatId: String,
+        kind: String,
+        text: String,
+        extra: Map<String, Any>,
+        bytes: ByteArray,
+        id: String,
+        onProgress: (Int) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val me = uid ?: return
+        val parts = chunkCount(bytes.size)
+        val sent = mutableListOf<DocumentReference>()
+        fun cleanUp() = sent.forEach { it.delete() }
+        try {
+            for (index in 0 until parts) {
+                val from = index * CHUNK_BYTES
+                val piece = bytes.copyOfRange(from, minOf(bytes.size, from + CHUNK_BYTES))
+                val doc = mediaDoc(chatId, chunkId(id, index))
+                sent += doc
+                withTimeout(90_000) {
+                    doc.set(mapOf("owner" to me, "data" to Blob.fromBytes(piece))).await()
+                }
+                onProgress((index + 1) * 100 / parts)
+            }
+        } catch (e: TimeoutCancellationException) {
+            cleanUp()
+            throw IOException("Nem sikerült feltölteni, ellenőrizd az internetet.")
+        } catch (e: Exception) {
+            cleanUp()
+            throw e
+        }
+        send(chatId, kind, text, extra + ("parts" to parts), null, id) {
+            cleanUp()
+            onError(it)
+        }
     }
 
     /**
@@ -393,11 +465,15 @@ object Repo {
                     "lat" to FieldValue.delete(),
                     "lng" to FieldValue.delete(),
                     "durationMs" to FieldValue.delete()
+                ) + listOfNotNull(
+                    ("size" to FieldValue.delete()).takeIf { message.size > 0 },
+                    ("parts" to FieldValue.delete()).takeIf { message.parts > 0 }
                 )
             )
             if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO ||
                 message.kind == Kind.FILE) {
-                batch.delete(mediaDoc(chatId, message.id))
+                if (message.parts == 0) batch.delete(mediaDoc(chatId, message.id))
+                repeat(message.parts) { batch.delete(mediaDoc(chatId, chunkId(message.id, it))) }
             }
             if (isLast) {
                 batch.update(chatDoc(chatId), "lastText", previewText(Kind.DELETED, ""))
@@ -413,19 +489,48 @@ object Repo {
     private fun mediaFile(context: Context, messageId: String) =
         File(mediaDir(context).apply { mkdirs() }, messageId)
 
-    /** Egyszer tölti le, utána a telefonról olvassa. */
-    suspend fun loadMedia(context: Context, chatId: String, messageId: String): File =
-        withContext(Dispatchers.IO) {
-            val file = mediaFile(context, messageId)
-            if (!file.exists()) {
-                val bytes = mediaDoc(chatId, messageId).get().await().getBlob("data")?.toBytes()
-                    ?: throw IOException("A fájl nem található.")
-                val part = File(file.path + ".part")
-                part.writeBytes(bytes)
-                part.renameTo(file)
+    /** A telefonon már meglévő példány mérete, ha van. */
+    fun cachedSize(context: Context, messageId: String): Long =
+        File(mediaDir(context), messageId).length()
+
+    /** Egyszer tölti le, utána a telefonról olvassa. A nagy fájl [parts] darabból áll. */
+    suspend fun loadMedia(
+        context: Context,
+        chatId: String,
+        messageId: String,
+        parts: Int = 0
+    ): File = withContext(Dispatchers.IO) {
+        val file = mediaFile(context, messageId)
+        if (!file.exists()) {
+            val ids = if (parts == 0) listOf(messageId)
+            else (0 until parts).map { chunkId(messageId, it) }
+            val part = File(file.path + ".part")
+            part.outputStream().use { output ->
+                for (id in ids) {
+                    val bytes = mediaDoc(chatId, id).get().await().getBlob("data")?.toBytes()
+                        ?: throw IOException("A fájl nem található.")
+                    output.write(bytes)
+                }
             }
-            file
+            part.renameTo(file)
         }
+        file
+    }
+
+    /** A csevegés összes képe, hangja és fájlja. */
+    suspend fun mediaMessages(chatId: String): List<Message> =
+        messagesCol(chatId)
+            .whereIn("kind", listOf(Kind.IMAGE, Kind.AUDIO, Kind.FILE))
+            .get().await()
+            .documents.map { it.toMessage() }
+
+    /** A megadott időpont óta küldött üzenetek, a legrégebbivel kezdve. */
+    suspend fun messagesSince(chatId: String, since: Long): List<Message> =
+        messagesCol(chatId)
+            .whereGreaterThan("createdAt", Timestamp(Date(since)))
+            .orderBy("createdAt")
+            .get().await()
+            .documents.map { it.toMessage() }
 
     // ---- Segédek ----
 
@@ -458,7 +563,9 @@ object Repo {
             reactions = reactionMap.entries.associate { "${it.key}" to "${it.value}" },
             isPending = metadata.hasPendingWrites(),
             replyTo = getString("replyTo"),
-            isEdited = contains("editedAt")
+            isEdited = contains("editedAt"),
+            size = getLong("size") ?: 0,
+            parts = (getLong("parts") ?: 0).toInt()
         )
     }
 

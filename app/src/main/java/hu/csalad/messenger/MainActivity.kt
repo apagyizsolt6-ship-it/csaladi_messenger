@@ -1,6 +1,7 @@
 package hu.csalad.messenger
 
 import android.content.Intent
+import android.content.IntentSender
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,6 +42,23 @@ class MainActivity : ComponentActivity() {
         AppLock.picking()
         @Suppress("DEPRECATION")
         super.startActivityForResult(intent, requestCode, options)
+    }
+
+    @Deprecated("A szkenner ezen keresztül indul")
+    override fun startIntentSenderForResult(
+        intent: IntentSender,
+        requestCode: Int,
+        fillInIntent: Intent?,
+        flagsMask: Int,
+        flagsValues: Int,
+        extraFlags: Int,
+        options: Bundle?
+    ) {
+        AppLock.picking()
+        @Suppress("DEPRECATION")
+        super.startIntentSenderForResult(
+            intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, options
+        )
     }
 
     override fun onStart() {

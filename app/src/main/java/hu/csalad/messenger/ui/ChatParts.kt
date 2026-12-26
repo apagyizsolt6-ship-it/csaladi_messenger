@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
@@ -267,7 +269,8 @@ fun AttachTiles(
     onGallery: () -> Unit,
     onCamera: () -> Unit,
     onLocation: () -> Unit,
-    onFile: () -> Unit
+    onFile: () -> Unit,
+    onScan: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -284,7 +287,14 @@ fun AttachTiles(
                 Tile("Galéria", Icons.Outlined.Image, Modifier.weight(1f), onGallery)
                 Tile("Kamera", Icons.Outlined.PhotoCamera, Modifier.weight(1f), onCamera)
                 Tile("Hol vagyok", Icons.Outlined.LocationOn, Modifier.weight(1f), onLocation)
+            }
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Tile("Fájl", Icons.Outlined.Description, Modifier.weight(1f), onFile)
+                Tile("Szkenner", Icons.Outlined.DocumentScanner, Modifier.weight(1f), onScan)
+                Spacer(Modifier.weight(1f))
             }
         }
     }

@@ -1,7 +1,5 @@
-- Saját buborékszín csevegésenként: a fejléc paletta ikonja alatt.
-- Buborékformák és 13 féle betűtípus: Beállítások → Betűk és buborékok.
-- Zár PIN-kóddal, ujjlenyomattal: Beállítások → Biztonság.
-- Küldés előtt rajzolhatsz a képre, és feliratot írhatsz rá.
-- Fájlküldés kb. 900 KB-ig: + menü → Fájl.
-- Saját gyorsválaszok, Enter küldés, nagy emoji, „éppen ír” ki-be: Beállítások → Gépelés és gyorsválaszok.
-- Rezgés személyenként: Beállítások → Értesítések és hívás.
+- A bejövő üzenetek buborékja is átszínezhető: a fejléc paletta ikonja alatt.
+- Fájlküldés 10 MB-ig, folyamatjelzővel.
+- Papírszkenner: + menü → Szkenner, PDF lesz belőle.
+- Tárhelyjelző és régi fájlok törlése: Beállítások → Tárhely.
+- Mentés a telefonra: Beállítások → Mentés a telefonra.

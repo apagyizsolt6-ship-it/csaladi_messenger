@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import hu.csalad.messenger.data.MAX_FILE_BYTES
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.safeFileName
 import kotlinx.coroutines.Dispatchers
@@ -15,13 +16,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 
-/** Ennyi fér el biztosan egy ingyenes Firestore-dokumentumban. */
-private const val MAX_FILE = 900 * 1024
-
 /** A kiválasztott fájl neve és tartalma. */
-suspend fun readFile(context: Context, uri: Uri): Pair<String, ByteArray> =
+suspend fun readFile(context: Context, uri: Uri, asName: String? = null): Pair<String, ByteArray> =
     withContext(Dispatchers.IO) {
-        val name = context.contentResolver
+        val name = asName ?: context.contentResolver
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
         val safe = safeFileName(name ?: "fajl")
@@ -35,8 +33,8 @@ suspend fun readFile(context: Context, uri: Uri): Pair<String, ByteArray> =
                 val count = input.read(buffer)
                 if (count < 0) break
                 result.write(buffer, 0, count)
-                if (result.size() > MAX_FILE) {
-                    throw IOException("Túl nagy fájl: legfeljebb 900 KB küldhető.")
+                if (result.size() > MAX_FILE_BYTES) {
+                    throw IOException("Túl nagy fájl: legfeljebb 10 MB küldhető.")
                 }
             }
         } ?: throw IOException("A fájl nem olvasható.")
@@ -44,8 +42,8 @@ suspend fun readFile(context: Context, uri: Uri): Pair<String, ByteArray> =
     }
 
 /** Letölti (ha még nincs meg), és megnyitja egy alkalmas appal. */
-suspend fun openFile(context: Context, chatId: String, messageId: String, name: String) {
-    val source = Repo.loadMedia(context, chatId, messageId)
+suspend fun openFile(context: Context, chatId: String, messageId: String, name: String, parts: Int) {
+    val source = Repo.loadMedia(context, chatId, messageId, parts)
     val safe = safeFileName(name)
     if (safe.endsWith(".apk", ignoreCase = true)) throw IOException("Telepítő fájlt nem nyitok meg.")
     val copy = withContext(Dispatchers.IO) {

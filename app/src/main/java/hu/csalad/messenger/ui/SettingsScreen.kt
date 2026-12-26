@@ -217,6 +217,12 @@ fun SettingsScreen(
                 AlertSettings()
                 VibrationSettings(members.filter { it.uid != me })
             }
+            Section("Tárhely", "Mennyi fogyott, régi fájlok törlése") {
+                StorageSettings(me, members)
+            }
+            Section("Mentés a telefonra", "Beszélgetés, képek, fájlok") {
+                BackupSettings(me, members)
+            }
             Section("Biztonság", "PIN-kód, ujjlenyomat") {
                 AppLockSettings()
             }

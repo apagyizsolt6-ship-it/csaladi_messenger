@@ -90,6 +90,9 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
+    // Papírszkennelés (a Google Play-szolgáltatások része)
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+
     // Hang- és videóhívás
     implementation("io.getstream:stream-webrtc-android:1.3.9")
 

@@ -27,6 +27,12 @@ object Options {
         private set
     var sendTyping by mutableStateOf(true)
         private set
+    /** A bejövő buborék színe (ARGB); a null az alapszín. */
+    var theirColor by mutableStateOf<Long?>(null)
+        private set
+    var autoClean by mutableStateOf(false)
+        private set
+    private val theirChatColors = mutableStateMapOf<String, Long>()
     private val chatColors = mutableStateMapOf<String, ColorChoice>()
     private val vibes = mutableStateMapOf<String, Vibe>()
 
@@ -41,7 +47,12 @@ object Options {
         bigEmoji = prefs.getBoolean("bigEmoji", true)
         capitalize = prefs.getBoolean("capital", true)
         sendTyping = prefs.getBoolean("typing", true)
+        theirColor = prefs.getLong("theirs", 0L).takeIf { it != 0L }
+        autoClean = prefs.getBoolean("autoClean", false)
         for ((key, value) in prefs.all) {
+            if (value is Long && key.startsWith("theirs_")) {
+                theirChatColors[key.removePrefix("theirs_")] = value
+            }
             if (value !is String) continue
             if (key.startsWith("color_")) {
                 decode(value)?.let { chatColors[key.removePrefix("color_")] = it }
@@ -75,6 +86,31 @@ object Options {
     fun setSendTyping(context: Context, value: Boolean) {
         sendTyping = value
         prefs(context).edit().putBoolean("typing", value).apply()
+    }
+
+    fun theirs(chatId: String): Long? = (theirChatColors[chatId] ?: theirColor)?.takeIf { it != 0L }
+
+    fun hasOwnTheirs(chatId: String) = chatId in theirChatColors
+
+    /** A 0 a „nincs saját szín, hanem az alapfehér” jele egy csevegésnél. */
+    fun setTheirs(context: Context, chatId: String?, color: Long?) {
+        val editor = prefs(context).edit()
+        if (chatId == null) {
+            theirColor = color
+            if (color == null) editor.remove("theirs") else editor.putLong("theirs", color)
+        } else if (color == null) {
+            theirChatColors.remove(chatId)
+            editor.remove("theirs_$chatId")
+        } else {
+            theirChatColors[chatId] = color
+            editor.putLong("theirs_$chatId", color)
+        }
+        editor.apply()
+    }
+
+    fun setAutoClean(context: Context, value: Boolean) {
+        autoClean = value
+        prefs(context).edit().putBoolean("autoClean", value).apply()
     }
 
     fun chatColor(chatId: String): ColorChoice? = chatColors[chatId]
