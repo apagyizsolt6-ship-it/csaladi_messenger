@@ -1,3 +1,4 @@
+- A képre írt felirat sötét sávot kapott, így világos képen is olvasható.
 - Megosztás más appból a családnak (kép, videó, fájl, szöveg), és tovább más appba.\n- A kép felirata felülre került, hogy a billentyűzet ne takarja el; több képhez is írhatsz.\n- Matricák: kész családi készlet és saját matrica fotóból (+ menü).
 - Élő helymegosztás 15 percre vagy 1 órára.
 - Írás hívás közben (üzenet gomb a hívásnál).

@@ -228,7 +228,13 @@ private fun render(source: Bitmap, lines: List<Line>, caption: String): Bitmap {
         }
         val wide = text.measureText(caption)
         if (wide > width * 0.94f) text.textSize *= width * 0.94f / wide
-        canvas.drawText(caption, width / 2f, height - width * 0.06f, text)
+        val baseline = height - width * 0.06f
+        // Sötét sáv a szöveg mögött, hogy világos képen is olvasható legyen
+        val band = Paint().apply { color = 0x99000000.toInt() }
+        val metrics = text.fontMetrics
+        val pad = width * 0.02f
+        canvas.drawRect(0f, baseline + metrics.ascent - pad, width, baseline + metrics.descent + pad, band)
+        canvas.drawText(caption, width / 2f, baseline, text)
     }
     return result
 }
