@@ -178,6 +178,7 @@ fun ChatHeader(
 }
 
 /** Kerek gomb a választott színnel kitöltve vagy halványan. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RoundButton(
     icon: ImageVector,
@@ -185,6 +186,7 @@ fun RoundButton(
     isFilled: Boolean,
     enabled: Boolean = true,
     size: Int = 48,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Box(
@@ -194,7 +196,7 @@ fun RoundButton(
             .background(
                 if (isFilled) fillBrush() else SolidColor(MaterialTheme.colorScheme.primaryContainer)
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .combinedClickable(enabled = enabled, onLongClick = onLongClick, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(

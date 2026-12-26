@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.parseFormat
 import java.io.File
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +132,7 @@ fun MessageBubble(
     isHighlighted: Boolean = false,
     onDoubleTap: () -> Unit = {},
     onSwipeReply: () -> Unit = {},
+    heardBy: List<String> = emptyList(),
     /** Ha több képet küldtek egyszerre, a legrégebbivel kezdve. */
     album: List<Message>? = null,
     onAlbumOpen: (Message) -> Unit = {},
@@ -362,7 +364,8 @@ fun MessageBubble(
         val note = listOfNotNull(
             timeLabel(message.createdAt).takeIf { showTime },
             "szerkesztve".takeIf { message.isEdited && message.kind == Kind.TEXT },
-            "küldés…".takeIf { isMine && message.isPending }
+            "küldés…".takeIf { isMine && message.isPending },
+            "🎧 meghallgatta: ${heardBy.joinToString()}".takeIf { isMine && heardBy.isNotEmpty() }
         ).joinToString(" · ")
         if (note.isNotEmpty()) {
             Text(
@@ -436,8 +439,18 @@ private val PHONE = Regex("\\+?[0-9][0-9 ()/-]{5,}[0-9]")
 private val LINK = Regex("(https?://|www\\.)\\S+")
 
 /** A szövegben lévő webcímek koppinthatók lesznek. */
-private fun linked(text: String): AnnotatedString = buildAnnotatedString {
+private fun linked(source: String): AnnotatedString = buildAnnotatedString {
+    val styled = parseFormat(source)
+    val text = styled.text
     append(text)
+    styled.spans.forEach { span ->
+        val style = when (span.mark) {
+            '*' -> SpanStyle(fontWeight = FontWeight.Bold)
+            '_' -> SpanStyle(fontStyle = FontStyle.Italic)
+            else -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+        }
+        addStyle(style, span.start, span.end)
+    }
     // Elküldött névjegy: a telefonszám koppintásra hívható
     if (text.startsWith("👤 ")) {
         PHONE.findAll(text).forEach { match ->
@@ -528,6 +541,8 @@ private fun VoiceRow(
             scope.launch {
                 try {
                     player.toggle(message.id, Repo.loadMedia(context, chatId, message.id))
+                    val me = Repo.uid
+                    if (!isMine && me != null && me !in message.heard) Repo.markHeard(chatId, message.id)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -633,6 +648,7 @@ fun MessageActions(
     onEdit: () -> Unit,
     isPinned: Boolean,
     onPin: () -> Unit,
+    seen: List<String> = emptyList(),
     onForward: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -672,6 +688,9 @@ fun MessageActions(
             }
             message.reactions.forEach { (uid, emoji) ->
                 Text("$emoji  ${if (uid == me) "Te" else names[uid] ?: "Volt tag"}")
+            }
+            seen.forEach {
+                Text("👁 $it", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             MenuRow("Válasz", onReply)
             MenuRow("Továbbítás", onForward)

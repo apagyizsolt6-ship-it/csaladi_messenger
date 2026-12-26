@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.savedChatId
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,7 @@ private class Stored(val chatId: String, val message: Message, val bytes: Long)
 
 /** A családi és a saját kettes csevegéseim. */
 fun myChats(me: String, members: List<Member>): List<String> =
-    listOf(FAMILY_CHAT) + members.filter { it.uid != me }.map { directChatId(me, it.uid) }
+    listOf(FAMILY_CHAT, savedChatId(me)) + members.filter { it.uid != me }.map { directChatId(me, it.uid) }
 
 private suspend fun collect(context: Context, chats: List<String>): List<Stored> =
     chats.flatMap { chat ->

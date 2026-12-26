@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.savedChatId
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -97,6 +98,7 @@ private object Backup {
             val messages = Repo.messagesSince(chat, since)
             if (messages.isEmpty()) continue
             val title = if (chat == FAMILY_CHAT) "Család"
+            else if (chat == savedChatId(me)) "Mentett üzenetek"
             else names[otherMember(chat, me)] ?: "Csevegés"
             when (what) {
                 What.TEXT -> {

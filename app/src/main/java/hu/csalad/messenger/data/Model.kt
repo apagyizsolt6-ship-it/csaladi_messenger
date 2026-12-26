@@ -52,7 +52,9 @@ data class Message(
     /** Fájl mérete bájtban; a régi üzeneteknél 0. */
     val size: Long = 0,
     /** Hány darabban van fent a nagy fájl; 0, ha egyben. */
-    val parts: Int = 0
+    val parts: Int = 0,
+    /** Kik hallgatták meg a hangüzenetet. */
+    val heard: Set<String> = emptySet()
 )
 
 private val VIDEO_ENDINGS = listOf(".mp4", ".3gp", ".webm", ".mov", ".mkv")
@@ -89,6 +91,9 @@ fun albums(messages: List<Message>): Map<String, List<Message>> {
 /** Két ember csevegése; mindkét oldalról ugyanaz az azonosító jön ki. */
 fun directChatId(a: String, b: String): String = if (a < b) "${a}_$b" else "${b}_$a"
 
+/** A „Mentett üzenetek”: kettes csevegés saját magaddal. */
+fun savedChatId(me: String): String = directChatId(me, me)
+
 /** A kettes csevegés másik résztvevője, a családi csevegésnél null. */
 fun otherMember(chatId: String, me: String): String? =
     if (chatId == FAMILY_CHAT) null else chatId.split('_').firstOrNull { it != me }
@@ -100,7 +105,7 @@ fun previewText(kind: String, text: String): String = when (kind) {
     Kind.LOCATION -> "📍 Tartózkodási hely"
     Kind.DELETED -> "Törölt üzenet"
     Kind.FILE -> if (isVideoName(text)) "🎬 Videó" else "📄 ${text.take(100)}"
-    else -> text.replace('\n', ' ').take(120)
+    else -> parseFormat(text).text.replace('\n', ' ').take(120)
 }
 
 // Összetéveszthető karakterek (0/O, 1/I/L) nélkül

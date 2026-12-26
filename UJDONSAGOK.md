@@ -1,4 +1,4 @@
-- Videó küldése (galériából vagy felvétellel).
+- Időzített üzenet (tartsd nyomva a Küldés gombot) és Mentett üzenetek.\n- Formázás: *félkövér*, _dőlt_, ~áthúzott~.\n- Látod, ki látta az üzeneted és ki hallgatta meg a hangot.\n- Videó küldése (galériából vagy felvétellel).
 - Több kép egyszerre, albumban.
 - Gyors kamera gomb és névjegy küldése.
 - Új beállítások menü, 4 stílusban (Beállítások → Kinézet).

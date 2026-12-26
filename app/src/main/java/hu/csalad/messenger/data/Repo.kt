@@ -441,6 +441,12 @@ object Repo {
         }.addOnFailureListener { onError(describe(it)) }
     }
 
+    /** Jelzi a küldőnek, hogy meghallgattad. */
+    fun markHeard(chatId: String, messageId: String) {
+        val me = uid ?: return
+        messagesCol(chatId).document(messageId).update(FieldPath.of("heard", me), true)
+    }
+
     /** A null leveszi a reakciót. */
     fun react(chatId: String, messageId: String, emoji: String?) {
         val me = uid ?: return
@@ -467,7 +473,8 @@ object Repo {
                     "durationMs" to FieldValue.delete()
                 ) + listOfNotNull(
                     ("size" to FieldValue.delete()).takeIf { message.size > 0 },
-                    ("parts" to FieldValue.delete()).takeIf { message.parts > 0 }
+                    ("parts" to FieldValue.delete()).takeIf { message.parts > 0 },
+                    ("heard" to FieldValue.delete()).takeIf { message.heard.isNotEmpty() }
                 )
             )
             if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO ||
@@ -565,7 +572,8 @@ object Repo {
             replyTo = getString("replyTo"),
             isEdited = contains("editedAt"),
             size = getLong("size") ?: 0,
-            parts = (getLong("parts") ?: 0).toInt()
+            parts = (getLong("parts") ?: 0).toInt(),
+            heard = (get("heard") as? Map<*, *>).orEmpty().keys.map { "$it" }.toSet()
         )
     }
 

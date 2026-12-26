@@ -1,5 +1,9 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.service.ScheduledSend
+import hu.csalad.messenger.data.listTimeLabel
+import hu.csalad.messenger.data.seenBy
+import hu.csalad.messenger.data.savedChatId
 import hu.csalad.messenger.data.albums
 import androidx.compose.material.icons.outlined.PhotoCamera
 import android.provider.ContactsContract
@@ -126,7 +130,12 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     val scope = rememberCoroutineScope()
     val names = members.associate { it.uid to it.name }
     val other = otherMember(chatId, me)
-    val title = if (other == null) "Család" else names[other] ?: "Volt tag"
+    val isSaved = chatId == savedChatId(me)
+    val title = when {
+        isSaved -> "Mentett üzenetek"
+        other == null -> "Család"
+        else -> names[other] ?: "Volt tag"
+    }
 
     val chatFlow = remember(chatId) { Repo.chatFlow(chatId) }
     val chat by chatFlow.collectAsStateWithLifecycle(Chat(chatId))
@@ -168,6 +177,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     val typing = typingUntil.filter { it.key != me && it.value.second > now }.keys
         .mapNotNull { names[it] }
     val status = when {
+        isSaved -> "Csak te látod"
         typing.isNotEmpty() && other != null -> "éppen ír…"
         typing.isNotEmpty() -> "${typing.joinToString()} éppen ír…"
         other != null -> presenceLabel(presence, now)
@@ -421,6 +431,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                             showAvatar = endsRun(message, messages.getOrNull(index - 1)),
                             chatColor = Options.chatColor(chatId),
                             album = album,
+                            heardBy = message.heard.filter { it != message.sender }
+                                .mapNotNull { names[it] },
                             onAlbumOpen = { openImage = it },
                             onAlbumLongPress = { selected = it },
                             readers = (album?.flatMap { heads[it.id].orEmpty() } ?: heads[message.id].orEmpty())
@@ -468,7 +480,12 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             }
             if (isBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Uploads.Progress(chatId)
+            ScheduledBanner(chatId)
             Composer(
+                onSchedule = { text, at ->
+                    ScheduledSend.plan(context, chatId, text, at)
+                    toast("Időzítve: ${listTimeLabel(at)} ${timeLabel(at)}")
+                },
                 chatId = chatId,
                 isBusy = isBusy,
                 onText = { text ->
@@ -546,6 +563,12 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 forwarding = message
                 selected = null
             },
+            seen = if (message.sender != me) emptyList() else
+                seenBy(message.createdAt, chat.readAt, me).mapNotNull { uid ->
+                    val at = chat.readAt[uid] ?: return@mapNotNull null
+                    names[uid]?.let { "$it · utoljára ${listTimeLabel(at)}" +
+                        if (dateOf(at) == LocalDate.now()) "-kor nézte" else " nézte" }
+                },
             isPinned = message.id in pins,
             onPin = {
                 Repo.setPinned(chatId, message.id, message.id !in pins, ::toast)
@@ -580,7 +603,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
         )
     }
     forwarding?.let { message ->
-        val targets = listOf(FAMILY_CHAT to "Család") +
+        val targets = listOf(FAMILY_CHAT to "Család", savedChatId(me) to "🔖 Mentett üzenetek") +
             members.filter { it.uid != me }.map { directChatId(me, it.uid) to it.name }
         ForwardDialog(targets.filter { it.first != chatId }, onDismiss = { forwarding = null }) { target ->
             forwarding = null
@@ -623,6 +646,7 @@ private fun Composer(
     chatId: String,
     isBusy: Boolean,
     onText: (String) -> Unit,
+    onSchedule: (String, Long) -> Unit,
     onImage: (Uri) -> Unit,
     onMedia: (List<Uri>) -> Unit,
     onFile: (Uri, String?) -> Unit,
@@ -664,6 +688,7 @@ private fun Composer(
     }
     LifecycleResumeEffect(chatId) { onPauseOrDispose { stopTyping() } }
     var isMenuOpen by remember { mutableStateOf(false) }
+    var isScheduling by remember { mutableStateOf(false) }
     var isAskingLocation by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -946,12 +971,29 @@ private fun Composer(
                     else microphone.launch(Manifest.permission.RECORD_AUDIO)
                 }
             } else {
-                RoundButton(Icons.AutoMirrored.Outlined.Send, "Küldés", isFilled = true) {
+                RoundButton(
+                    Icons.AutoMirrored.Outlined.Send, "Küldés", isFilled = true,
+                    // Hosszan nyomva időzíthető
+                    onLongClick = if (editing == null) ({ isScheduling = true }) else null
+                ) {
                     stopTyping()
                     onText(text.trim())
                     // Szerkesztés után a vázlat tér vissza, azt nem szabad törölni
                     if (editing == null) text = ""
                 }
+            }
+        }
+    }
+
+    if (isScheduling) {
+        ScheduleDialog(onDismiss = { isScheduling = false }) { at ->
+            isScheduling = false
+            if (at > System.currentTimeMillis() && text.isNotBlank()) {
+                stopTyping()
+                onSchedule(text.trim(), at)
+                text = ""
+            } else {
+                toast("Jövőbeli időpontot válassz.")
             }
         }
     }

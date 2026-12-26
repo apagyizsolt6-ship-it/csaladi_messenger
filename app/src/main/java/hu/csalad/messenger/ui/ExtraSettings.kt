@@ -78,6 +78,10 @@ fun TypingSettings() {
     Toggle("Mondat eleje nagybetűvel", Options.capitalize) { Options.setCapitalize(context, it) }
     Toggle("„Éppen ír” jelzés küldése", Options.sendTyping) { Options.setSendTyping(context, it) }
 
+    Text(
+        "Formázás: *félkövér*, _dőlt_, ~áthúzott~. Időzítéshez tartsd nyomva a Küldés gombot.",
+        style = MaterialTheme.typography.labelMedium
+    )
     Text("Saját gyorsválaszok (+ menü)", style = MaterialTheme.typography.titleMedium)
     val replies = Options.quickReplies
     replies.forEachIndexed { index, reply ->

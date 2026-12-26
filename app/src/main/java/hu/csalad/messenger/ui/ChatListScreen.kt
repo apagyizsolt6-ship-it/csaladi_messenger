@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.savedChatId
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -132,6 +133,11 @@ fun ChatListScreen(
             }
             items(direct, key = { it.chatId }) { row ->
                 ChatRow(row, me, names, { muting = row }) { onOpen(row.chatId) }
+            }
+            item {
+                val id = savedChatId(me)
+                val saved = ChatItem(id, "Mentett üzenetek", null, byId[id] ?: Chat(id))
+                ChatRow(saved, me, names, { muting = saved }) { onOpen(id) }
             }
             if (direct.isEmpty()) {
                 item {
