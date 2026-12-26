@@ -163,7 +163,7 @@ private fun Home(
         val targets = listOf(FAMILY_CHAT to "Család") +
             members.filter { it.uid != me }.map { directChatId(me, it.uid) to it.name } +
             (savedChatId(me) to "🔖 Mentett üzenetek")
-        ShareDialog(shared, targets, onDismiss = onSharedDone) { chatId, text ->
+        ShareDialog(shared, targets, onDismiss = onSharedDone, onSend = { chatId, text ->
             if (shared.uris.isEmpty()) {
                 Repo.sendText(chatId, text.trim(), null) {
                     Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -173,7 +173,7 @@ private fun Home(
             }
             screen = chatId
             onSharedDone()
-        }
+        })
     }
 
     when (val current = screen) {
