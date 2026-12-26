@@ -1,1 +1,1 @@
-- Javítva: képküldéskor a Küldés gomb nem látszott; mostantól felül van.
+- Az üzenet értesítésében látszik a küldő profilképe.

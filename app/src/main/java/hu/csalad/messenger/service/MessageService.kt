@@ -69,9 +69,9 @@ class MessageService : Service() {
             job?.cancel()
             job = scope.launch {
                 combine(Repo.chatsFlow(me), Repo.membersFlow()) { chats, members ->
-                    chats to members.associate { it.uid to it.name }
-                }.collect { (chats, names) ->
-                    Notifier.handle(this@MessageService, me, chats, names)
+                    chats to members
+                }.collect { (chats, members) ->
+                    Notifier.handle(this@MessageService, me, chats, members)
                     HomeBadge.refresh(this@MessageService, me, chats)
                 }
             }
@@ -137,8 +137,7 @@ class CheckWorker(context: Context, params: WorkerParameters) :
                 val chats = Repo.fetchChats(me)
                 HomeBadge.refresh(context, me, chats)
                 if (chats.any { it.isUnreadFor(me) }) {
-                    val names = Repo.membersFlow().first().associate { it.uid to it.name }
-                    Notifier.handle(context, me, chats, names)
+                    Notifier.handle(context, me, chats, Repo.membersFlow().first())
                 }
             } catch (e: com.google.firebase.FirebaseException) {
                 Log.w("CheckWorker", "Az ellenőrzés nem sikerült", e)

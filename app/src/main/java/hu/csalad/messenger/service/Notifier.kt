@@ -9,15 +9,26 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import hu.csalad.messenger.MainActivity
 import hu.csalad.messenger.R
 import hu.csalad.messenger.data.Chat
 import hu.csalad.messenger.data.FAMILY_CHAT
+import hu.csalad.messenger.data.Images
+import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Options
 import hu.csalad.messenger.data.Vibe
 
@@ -55,7 +66,7 @@ object Notifier {
     /** Minden új, olvasatlan üzenetről egyszer szól; az olvasottakét leveszi. */
     @SuppressLint("MissingPermission")
     @Synchronized
-    fun handle(context: Context, me: String, chats: List<Chat>, names: Map<String, String>) {
+    fun handle(context: Context, me: String, chats: List<Chat>, members: List<Member>) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val manager = NotificationManagerCompat.from(context)
         for (chat in chats) {
@@ -66,14 +77,32 @@ object Notifier {
             if (chat.lastAt <= prefs.getLong(chat.id, 0)) continue
             if (!canNotify(context)) continue
 
-            val sender = names[chat.lastSender] ?: "Új üzenet"
+            val member = members.firstOrNull { it.uid == chat.lastSender }
+            val sender = member?.name?.ifBlank { null } ?: "Új üzenet"
+            val face = member?.photo?.let(Images::fromBytes)?.let(::round)
+            val person = Person.Builder()
+                .setName(sender)
+                .setKey(chat.lastSender)
+                .setIcon(face?.let(IconCompat::createWithBitmap))
+                .build()
+            val myName = members.firstOrNull { it.uid == me }?.name?.ifBlank { null } ?: "Én"
+            // Beszélgetés-értesítés: így a rendszer a küldő arcát teszi az app ikonja helyére
+            val style = NotificationCompat.MessagingStyle(Person.Builder().setName(myName).build())
+                .addMessage(chat.lastText, chat.lastAt, person)
+            if (chat.id == FAMILY_CHAT) {
+                style.setConversationTitle("Család").setGroupConversation(true)
+            }
+            val shortcutId = conversation(context, chat.id, person)
             manager.notify(
                 chat.id, 0,
                 NotificationCompat.Builder(context, channelFor(context, chat.lastSender))
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(if (chat.id == FAMILY_CHAT) "$sender · Család" else sender)
                     .setContentText(chat.lastText)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(chat.lastText))
+                    .setStyle(style)
+                    .setShortcutId(shortcutId)
+                    // Ahol a gyártó felülete nem a beszélgetés-nézetet használja, ott is látszik a kép
+                    .setLargeIcon(face)
                     .setWhen(chat.lastAt)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -112,6 +141,36 @@ object Notifier {
             )
         }
         return id
+    }
+
+    /** A beszélgetéshez tartozó parancsikon; az Android ettől kezeli beszélgetésként. */
+    private fun conversation(context: Context, chatId: String, person: Person): String {
+        val id = "beszelgetes_$chatId"
+        val name = if (chatId == FAMILY_CHAT) "Család" else person.name ?: "Csevegés"
+        val shortcut = ShortcutInfoCompat.Builder(context, id)
+            .setShortLabel(name)
+            .setLongLived(true)
+            .setPerson(person)
+            .setIntent(
+                Intent(context, MainActivity::class.java)
+                    .setAction(Intent.ACTION_VIEW)
+                    .putExtra(EXTRA_CHAT, chatId)
+            )
+        person.icon?.let { shortcut.setIcon(it) }
+        // Ha a telefon nem engedi, az értesítés parancsikon nélkül is megjelenik
+        runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, shortcut.build()) }
+        return id
+    }
+
+    /** A profilképet kör alakúra vágja. */
+    private fun round(source: Bitmap): Bitmap {
+        val side = minOf(source.width, source.height)
+        val result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+        Canvas(result).drawCircle(side / 2f, side / 2f, side / 2f, paint)
+        return result
     }
 
     private fun replyAction(context: Context, chatId: String): NotificationCompat.Action {
