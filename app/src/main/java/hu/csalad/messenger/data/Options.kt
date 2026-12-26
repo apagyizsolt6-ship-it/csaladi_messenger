@@ -15,6 +15,10 @@ enum class Vibe(val label: String, val pattern: LongArray?) {
     NONE("Nincs", longArrayOf(0))
 }
 
+enum class SettingsStyle(val label: String) {
+    TILES("Csempék"), CARDS("Kártyák"), GLASS("Üveg"), MIXED("Kevert")
+}
+
 /** Gyorsválaszok, gépelés, csevegésenkénti szín és rezgés; csak ezen a telefonon érvényesek. */
 object Options {
     var quickReplies by mutableStateOf(listOf("Hazaértem", "Indulok", "Szeretlek"))
@@ -32,6 +36,9 @@ object Options {
         private set
     var autoClean by mutableStateOf(false)
         private set
+    var settingsStyle by mutableStateOf(SettingsStyle.TILES)
+        private set
+    private val mutes = mutableStateMapOf<String, Long>()
     private val theirChatColors = mutableStateMapOf<String, Long>()
     private val chatColors = mutableStateMapOf<String, ColorChoice>()
     private val vibes = mutableStateMapOf<String, Vibe>()
@@ -49,7 +56,10 @@ object Options {
         sendTyping = prefs.getBoolean("typing", true)
         theirColor = prefs.getLong("theirs", 0L).takeIf { it != 0L }
         autoClean = prefs.getBoolean("autoClean", false)
+        settingsStyle = SettingsStyle.entries
+            .firstOrNull { it.name == prefs.getString("beallStilus", null) } ?: SettingsStyle.TILES
         for ((key, value) in prefs.all) {
+            if (value is Long && key.startsWith("mute_")) mutes[key.removePrefix("mute_")] = value
             if (value is Long && key.startsWith("theirs_")) {
                 theirChatColors[key.removePrefix("theirs_")] = value
             }
@@ -86,6 +96,24 @@ object Options {
     fun setSendTyping(context: Context, value: Boolean) {
         sendTyping = value
         prefs(context).edit().putBoolean("typing", value).apply()
+    }
+
+    fun setSettingsStyle(context: Context, style: SettingsStyle) {
+        settingsStyle = style
+        prefs(context).edit().putString("beallStilus", style.name).apply()
+    }
+
+    fun isMuted(chatId: String, now: Long = System.currentTimeMillis()) = (mutes[chatId] ?: 0L) > now
+
+    /** Eddig nem jön értesítés a csevegésről; a null feloldja. */
+    fun setMute(context: Context, chatId: String, until: Long?) {
+        if (until == null) {
+            mutes.remove(chatId)
+            prefs(context).edit().remove("mute_$chatId").apply()
+        } else {
+            mutes[chatId] = until
+            prefs(context).edit().putLong("mute_$chatId", until).apply()
+        }
     }
 
     fun theirs(chatId: String): Long? = (theirChatColors[chatId] ?: theirColor)?.takeIf { it != 0L }

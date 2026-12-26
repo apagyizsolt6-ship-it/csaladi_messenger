@@ -76,6 +76,11 @@ object Notifier {
             }
             if (chat.lastAt <= prefs.getLong(chat.id, 0)) continue
             if (!canNotify(context)) continue
+            // Némított csevegésről nem szólunk, utólag sem
+            if (Options.isMuted(chat.id)) {
+                prefs.edit().putLong(chat.id, chat.lastAt).apply()
+                continue
+            }
 
             val member = members.firstOrNull { it.uid == chat.lastSender }
             val sender = member?.name?.ifBlank { null } ?: "Új üzenet"

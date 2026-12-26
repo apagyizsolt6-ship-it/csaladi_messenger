@@ -10,7 +10,10 @@ import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import hu.csalad.messenger.data.Options
 import java.time.LocalTime
 import hu.csalad.messenger.data.Look
 import androidx.compose.ui.unit.sp
@@ -107,6 +110,9 @@ fun ChatListScreen(
     }.sortedByDescending { it.chat.lastAt }
     val rows = listOf(ChatItem(FAMILY_CHAT, "Család", null, byId[FAMILY_CHAT] ?: Chat(FAMILY_CHAT))) + direct
 
+    var muting by remember { mutableStateOf<ChatItem?>(null) }
+    muting?.let { row -> MuteDialog(row.chatId, row.title) { muting = null } }
+
     val family = rows.first()
     val myName = names[me].orEmpty()
     Scaffold(
@@ -121,9 +127,11 @@ fun ChatListScreen(
             item { ListHeader(myName, onSettings) }
             if (direct.isNotEmpty()) item { PeopleRow(direct, onOpen) }
             item { BackgroundHint() }
-            item { FamilyCard(family, me, names) { onOpen(family.chatId) } }
+            item {
+                FamilyCard(family, me, names, { muting = family }) { onOpen(family.chatId) }
+            }
             items(direct, key = { it.chatId }) { row ->
-                ChatRow(row, me, names) { onOpen(row.chatId) }
+                ChatRow(row, me, names, { muting = row }) { onOpen(row.chatId) }
             }
             if (direct.isEmpty()) {
                 item {
@@ -209,20 +217,27 @@ private fun OnlineAvatar(row: ChatItem, size: Int) {
 }
 
 /** A közös családi csevegés kiemelt kártyája. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FamilyCard(row: ChatItem, me: String, names: Map<String, String>, onClick: () -> Unit) {
+private fun FamilyCard(
+    row: ChatItem,
+    me: String,
+    names: Map<String, String>,
+    onLongClick: () -> Unit,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(fillBrush())
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClickLabel = "Némítás", onLongClick = onLongClick, onClick = onClick)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "Családi kör",
+                if (Options.isMuted(row.chatId)) "Családi kör 🔕" else "Családi kör",
                 color = onFill(),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
@@ -259,8 +274,15 @@ private fun previewLine(row: ChatItem, me: String, names: Map<String, String>): 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onClick: () -> Unit) {
+private fun ChatRow(
+    row: ChatItem,
+    me: String,
+    names: Map<String, String>,
+    onLongClick: () -> Unit,
+    onClick: () -> Unit
+) {
     val chat = row.chat
     val isUnread = chat.isUnreadFor(me)
     val preview = previewLine(row, me, names)
@@ -270,7 +292,7 @@ private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onCli
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onLongClickLabel = "Némítás", onLongClick = onLongClick, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -278,7 +300,7 @@ private fun ChatRow(row: ChatItem, me: String, names: Map<String, String>, onCli
         OnlineAvatar(row, 50)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                row.title,
+                if (Options.isMuted(row.chatId)) "${row.title} 🔕" else row.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,

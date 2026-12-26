@@ -6,36 +6,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,51 +37,6 @@ import hu.csalad.messenger.service.MessageService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Egy beállításcsoport: a fejlécére koppintva nyílik és csukódik. */
-@Composable
-private fun Section(title: String, summary: String, content: @Composable ColumnScope.() -> Unit) {
-    var isOpen by rememberSaveable(title) { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClickLabel = if (isOpen) "Bezárás" else "Kinyitás") {
-                        isOpen = !isOpen
-                    }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        summary,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    if (isOpen) "−" else "+",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            if (isOpen) {
-                Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     me: String,
@@ -136,28 +75,8 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Beállítások") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Vissza")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Section("Profil", "Név, profilkép") {
+    val entries = listOf(
+            SettingsEntry("Profil", "Név, profilkép", "👤", 0xFF8C35B0, SettingsGroup.ACCOUNT) {
                 val self = members.firstOrNull { it.uid == me }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -196,37 +115,38 @@ fun SettingsScreen(
                         Text("Mentés")
                     }
                 }
-            }
-            Section("Kinézet", "Színek, világos vagy sötét") {
+            },
+            SettingsEntry("Kinézet", "Színek, világos vagy sötét", "🎨", 0xFFD6336C, SettingsGroup.LOOK) {
+                SettingsStylePicker()
                 ColorScale()
-            }
-            Section("Betűk és buborékok", "Betűtípus, méret, buborékforma, térköz") {
+            },
+            SettingsEntry("Betűk és buborékok", "Betűtípus, méret, buborékforma, térköz", "🔤", 0xFF2F6FD0, SettingsGroup.LOOK) {
                 FontAndBubblePicker()
                 TextSizePicker()
-            }
-            Section("Gépelés és gyorsválaszok", "Enter, emoji, saját mondatok") {
+            },
+            SettingsEntry("Gépelés és gyorsválaszok", "Enter, emoji, saját mondatok", "⌨️", 0xFF12908E, SettingsGroup.LOOK) {
                 TypingSettings()
-            }
-            Section("Csevegés háttere", "Sima, színes vagy kép") {
+            },
+            SettingsEntry("Csevegés háttere", "Sima, színes vagy kép", "🖼️", 0xFF2F9E62, SettingsGroup.LOOK) {
                 WallpaperPicker()
-            }
-            Section("Kezdőképernyő ikon", "Parancsikon a család fejeivel") {
+            },
+            SettingsEntry("Kezdőképernyő ikon", "Parancsikon a család fejeivel", "🏠", 0xFFE8743B, SettingsGroup.LOOK) {
                 HomeIconSettings(members, config?.iconOrder.orEmpty(), config?.owner == me)
-            }
-            Section("Értesítések és hívás", "Csengőhang, Ne zavarj, akkumulátor") {
+            },
+            SettingsEntry("Értesítések és hívás", "Csengőhang, Ne zavarj, akkumulátor", "🔔", 0xFFE5322D, SettingsGroup.ALERT) {
                 AlertSettings()
                 VibrationSettings(members.filter { it.uid != me })
-            }
-            Section("Tárhely", "Mennyi fogyott, régi fájlok törlése") {
+            },
+            SettingsEntry("Tárhely", "Mennyi fogyott, régi fájlok törlése", "💾", 0xFF5A5D70, SettingsGroup.DATA) {
                 StorageSettings(me, members)
-            }
-            Section("Mentés a telefonra", "Beszélgetés, képek, fájlok") {
+            },
+            SettingsEntry("Mentés a telefonra", "Beszélgetés, képek, fájlok", "📥", 0xFF4A63C8, SettingsGroup.DATA) {
                 BackupSettings(me, members)
-            }
-            Section("Biztonság", "PIN-kód, ujjlenyomat") {
+            },
+            SettingsEntry("Biztonság", "PIN-kód, ujjlenyomat", "🔒", 0xFF8A6D1F, SettingsGroup.ALERT) {
                 AppLockSettings()
-            }
-            Section("Család", "Meghívókód, tagok") {
+            },
+            SettingsEntry("Család", "Meghívókód, tagok", "👨‍👩‍👦", 0xFFB0357F, SettingsGroup.ACCOUNT) {
                 Text("Meghívókód", style = MaterialTheme.typography.titleMedium)
                 Text(
                     config?.let { displayCode(it.code) } ?: "…",
@@ -272,8 +192,8 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
-            Section("Frissítés", "Verzió") {
+            },
+            SettingsEntry("Frissítés", "Verzió", "🔄", 0xFF2B8A9E, SettingsGroup.ACCOUNT) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -281,14 +201,21 @@ fun SettingsScreen(
                     Text("Verzió: ${BuildConfig.VERSION_NAME}", modifier = Modifier.weight(1f))
                     TextButton(onClick = onCheckUpdate) { Text("Frissítés keresése") }
                 }
-            }
-            Section("Fiók", "Kijelentkezés") {
+            },
+            SettingsEntry("Fiók", "Kijelentkezés", "🚪", 0xFF7A7A85, SettingsGroup.ACCOUNT) {
                 TextButton(onClick = { isLeaving = true }) {
                     Text("Kijelentkezés", color = MaterialTheme.colorScheme.error)
                 }
             }
-        }
-    }
+    )
+    SettingsHome(
+        entries = entries,
+        myName = savedName,
+        myPhoto = members.firstOrNull { it.uid == me }?.photo,
+        myColor = memberColor(me),
+        familySize = members.size,
+        onBack = onBack
+    )
 
     removing?.let { member ->
         AlertDialog(
