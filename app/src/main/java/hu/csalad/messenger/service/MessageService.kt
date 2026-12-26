@@ -72,6 +72,7 @@ class MessageService : Service() {
                     chats to members.associate { it.uid to it.name }
                 }.collect { (chats, names) ->
                     Notifier.handle(this@MessageService, me, chats, names)
+                    HomeBadge.refresh(this@MessageService, me, chats)
                 }
             }
             callJob?.cancel()
@@ -134,6 +135,7 @@ class CheckWorker(context: Context, params: WorkerParameters) :
         withTimeoutOrNull(60_000) {
             try {
                 val chats = Repo.fetchChats(me)
+                HomeBadge.refresh(context, me, chats)
                 if (chats.any { it.isUnreadFor(me) }) {
                     val names = Repo.membersFlow().first().associate { it.uid to it.name }
                     Notifier.handle(context, me, chats, names)

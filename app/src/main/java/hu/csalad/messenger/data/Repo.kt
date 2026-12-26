@@ -3,6 +3,8 @@ package hu.csalad.messenger.data
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
+import java.util.Date
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -279,6 +281,15 @@ object Repo {
             }
         }.addOnFailureListener { onError(describe(it)) }
     }
+
+    /** Hány üzenet jött a csevegésbe a megadott időpont óta. */
+    suspend fun countSince(chatId: String, since: Long): Int =
+        messagesCol(chatId)
+            .whereGreaterThan("createdAt", Timestamp(Date(since)))
+            .count()
+            .get(AggregateSource.SERVER)
+            .await()
+            .count.toInt()
 
     fun markRead(chatId: String) {
         val me = uid ?: return

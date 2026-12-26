@@ -1,7 +1,6 @@
 package hu.csalad.messenger.ui
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -43,10 +42,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
-import hu.csalad.messenger.MainActivity
 import hu.csalad.messenger.data.ICON_MAX_HEADS
 import hu.csalad.messenger.data.IconStyle
 import hu.csalad.messenger.data.Images
@@ -54,10 +50,9 @@ import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.Spot
 import hu.csalad.messenger.data.iconSpots
+import hu.csalad.messenger.service.HomeBadge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-private const val SHORTCUT = "csalad"
 
 /** Az adaptív ikon mérete; a telefon a középső kétharmadot mutatja. */
 private const val FULL = 432
@@ -185,14 +180,9 @@ fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: 
 /** Ha már kint van, csak a képét cseréli. */
 private fun putOnHomeScreen(context: Context, icon: Bitmap) {
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-    val shortcut = ShortcutInfoCompat.Builder(context, SHORTCUT)
-        .setShortLabel("Család")
-        .setIcon(IconCompat.createWithAdaptiveBitmap(icon))
-        .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
-        .build()
-    val isPinned = ShortcutManagerCompat
-        .getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
-        .any { it.id == SHORTCUT }
+    HomeBadge.remember(context, icon)
+    val shortcut = HomeBadge.shortcut(context, icon)
+    val isPinned = HomeBadge.isPinned(context)
     when {
         isPinned -> {
             ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut))

@@ -1,0 +1,88 @@
+package hu.csalad.messenger.service
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.util.Log
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import hu.csalad.messenger.MainActivity
+import hu.csalad.messenger.data.Chat
+import hu.csalad.messenger.data.Repo
+import kotlinx.coroutines.CancellationException
+import java.io.File
+
+/**
+ * A kezdőképernyős parancsikon és rajta az olvasatlan üzenetek száma.
+ * A parancsikonra az Android nem tesz számot, ezért a képébe rajzoljuk.
+ */
+object HomeBadge {
+    private const val SHORTCUT = "csalad"
+
+    private fun prefs(context: Context) = context.getSharedPreferences("ikon", Context.MODE_PRIVATE)
+    private fun file(context: Context) = File(context.filesDir, "ikon.png")
+
+    fun shortcut(context: Context, icon: Bitmap): ShortcutInfoCompat =
+        ShortcutInfoCompat.Builder(context, SHORTCUT)
+            .setShortLabel("Család")
+            .setIcon(IconCompat.createWithAdaptiveBitmap(withCount(icon, prefs(context).getInt("szam", 0))))
+            .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
+            .build()
+
+    fun isPinned(context: Context): Boolean = ShortcutManagerCompat
+        .getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+        .any { it.id == SHORTCUT }
+
+    /** A szám nélküli képet eltárolja, hogy később rá lehessen rajzolni. */
+    fun remember(context: Context, icon: Bitmap) {
+        file(context).outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Az olvasatlanok összege alapján frissíti a parancsikont. */
+    suspend fun refresh(context: Context, me: String, chats: List<Chat>) {
+        if (!isPinned(context)) return
+        var total = 0
+        for (chat in chats) {
+            if (!chat.isUnreadFor(me) || Notifier.visibleChat == chat.id) continue
+            total += try {
+                Repo.countSince(chat.id, chat.readAt[me] ?: 0).coerceAtLeast(1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("HomeBadge", "Az üzenetek most nem számolhatók meg", e)
+                1
+            }
+        }
+        if (total == prefs(context).getInt("szam", 0)) return
+        prefs(context).edit().putInt("szam", total).apply()
+        val icon = BitmapFactory.decodeFile(file(context).path) ?: return
+        ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut(context, icon)))
+    }
+
+    /** Piros kör a számmal, a jobb felső sarokban, még a kerek ikonon belül. */
+    private fun withCount(icon: Bitmap, count: Int): Bitmap {
+        if (count <= 0) return icon
+        val result = icon.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(result)
+        val x = result.width / 2f + result.width * 0.157f
+        val y = result.height / 2f - result.height * 0.157f
+        val r = result.width * 0.106f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(x, y, r, paint)
+        paint.color = 0xFFE5322D.toInt()
+        canvas.drawCircle(x, y, r * 0.88f, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = Typeface.DEFAULT_BOLD
+        val label = if (count > 99) "99+" else count.toString()
+        paint.textSize = r * if (label.length > 2) 0.8f else 1.15f
+        canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2, paint)
+        return result
+    }
+}
