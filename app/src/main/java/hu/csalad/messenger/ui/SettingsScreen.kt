@@ -206,6 +206,9 @@ fun SettingsScreen(
             Section("Csevegés háttere", "Sima, színes vagy kép") {
                 WallpaperPicker()
             }
+            Section("Kezdőképernyő ikon", "Parancsikon a család fejeivel") {
+                HomeIconSettings(members)
+            }
             Section("Értesítések és hívás", "Csengőhang, Ne zavarj, akkumulátor") {
                 AlertSettings()
             }
