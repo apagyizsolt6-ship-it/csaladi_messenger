@@ -23,6 +23,11 @@ enum class TextSize(val label: String, val scale: Float) {
     LARGE("Nagy", 1.15f), HUGE("Óriás", 1.3f)
 }
 
+/** Mennyi hely legyen két üzenet között (egy üzenet alatt és fölött, dp-ben). */
+enum class Spacing(val label: String, val padding: Int) {
+    DENSE("Sűrű", 1), NORMAL("Közepes", 4), WIDE("Tágas", 7), WIDEST("Nagyon tágas", 11)
+}
+
 /** A kinézet beállításai; csak ezen a telefonon érvényesek. */
 object Look {
     private const val PREFS = "kinezet"
@@ -38,6 +43,9 @@ object Look {
         private set
 
     var textSize by mutableStateOf(TextSize.NORMAL)
+        private set
+
+    var spacing by mutableStateOf(Spacing.NORMAL)
         private set
 
     /** A saját háttérkép, ha van kiválasztva. */
@@ -69,6 +77,13 @@ object Look {
             ?: Wallpaper.NONE
         textSize = TextSize.entries.firstOrNull { it.name == prefs.getString("text", null) }
             ?: TextSize.NORMAL
+        spacing = Spacing.entries.firstOrNull { it.name == prefs.getString("spacing", null) }
+            ?: Spacing.NORMAL
+    }
+
+    fun choose(context: Context, value: Spacing) {
+        spacing = value
+        prefs(context).edit().putString("spacing", value.name).apply()
     }
 
     fun choose(context: Context, value: TextSize) {

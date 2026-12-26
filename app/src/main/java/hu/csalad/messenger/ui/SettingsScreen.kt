@@ -200,7 +200,7 @@ fun SettingsScreen(
             Section("Kinézet", "Színek, világos vagy sötét") {
                 ColorScale()
             }
-            Section("Betűméret", "Az apró betűtől az óriásig") {
+            Section("Betűméret és térköz", "Betűk nagysága, hely az üzenetek között") {
                 TextSizePicker()
             }
             Section("Csevegés háttere", "Sima, színes vagy kép") {

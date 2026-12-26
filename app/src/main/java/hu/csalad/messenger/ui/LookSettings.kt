@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import hu.csalad.messenger.data.TextSize
 import hu.csalad.messenger.data.Look
+import hu.csalad.messenger.data.Spacing
 import hu.csalad.messenger.data.Wallpaper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -39,6 +40,16 @@ fun TextSizePicker() {
         }
     }
     Text("Így fognak kinézni az üzenetek.", fontSize = 15.sp)
+    Text("Hely az üzenetek között", style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacing.entries.forEach { spacing ->
+            FilterChip(
+                selected = Look.spacing == spacing,
+                onClick = { Look.choose(context, spacing) },
+                label = { Text(spacing.label) }
+            )
+        }
+    }
 }
 
 @Composable

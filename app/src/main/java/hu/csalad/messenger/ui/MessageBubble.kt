@@ -88,6 +88,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import hu.csalad.messenger.data.Images
 import hu.csalad.messenger.data.Kind
+import hu.csalad.messenger.data.Look
 import hu.csalad.messenger.data.Message
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.VoicePlayer
@@ -155,7 +156,7 @@ fun MessageBubble(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 1.dp)
+            .padding(vertical = Look.spacing.padding.dp)
             .then(swipe)
             .offset { IntOffset(drag.roundToInt(), 0) },
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
