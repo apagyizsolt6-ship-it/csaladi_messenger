@@ -1,1 +1,2 @@
+- A „Család” widgeten az olvasatlanok száma a sarokban, kissé kilógva látszik.
 - Az üzenet értesítésében látszik a küldő profilképe.

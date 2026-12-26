@@ -70,18 +70,28 @@ object HomeBadge {
 
     private fun stored(context: Context): Bitmap? = BitmapFactory.decodeFile(file(context).path)
 
-    /** A widget képe: a látható rész lekerekítve, rajta a szám. Null, ha még nincs ikon. */
+    /**
+     * A widget képe: a látható rész lekerekítve, körülötte átlátszó perem, hogy a szám
+     * a jobb felső sarokból kicsit kilóghasson. Null, ha még nincs ikon.
+     */
     fun widgetIcon(context: Context): Bitmap? {
-        val full = withCount(stored(context) ?: return null, prefs(context).getInt("szam", 0))
+        val full = stored(context) ?: return null
         val side = full.width * 2 / 3
         val edge = (full.width - side) / 2
-        val result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val margin = side / 10f
+        val box = side + (margin * 2).toInt()
+        val result = Bitmap.createBitmap(box, box, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setTranslate(-edge.toFloat(), -edge.toFloat()) })
+            setLocalMatrix(Matrix().apply { setTranslate(margin - edge, margin - edge) })
         }
         val corner = side * 0.24f
-        Canvas(result).drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), corner, corner, paint)
+        canvas.drawRoundRect(margin, margin, margin + side, margin + side, corner, corner, paint)
+        val count = prefs(context).getInt("szam", 0)
+        if (count > 0) {
+            drawBadge(canvas, margin + side * 0.93f, margin + side * 0.07f, side * 0.17f, count)
+        }
         return result
     }
 
@@ -92,7 +102,11 @@ object HomeBadge {
         val canvas = Canvas(result)
         val x = result.width / 2f + result.width * 0.157f
         val y = result.height / 2f - result.height * 0.157f
-        val r = result.width * 0.106f
+        drawBadge(canvas, x, y, result.width * 0.106f, count)
+        return result
+    }
+
+    private fun drawBadge(canvas: Canvas, x: Float, y: Float, r: Float, count: Int) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.color = 0xFFFFFFFF.toInt()
         canvas.drawCircle(x, y, r, paint)
@@ -104,6 +118,5 @@ object HomeBadge {
         val label = if (count > 99) "99+" else count.toString()
         paint.textSize = r * if (label.length > 2) 0.8f else 1.15f
         canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2, paint)
-        return result
     }
 }

@@ -9,8 +9,7 @@
     <ImageView
         android:id="@+id/widget_icon"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="68dp"
         android:contentDescription="Család"
         android:scaleType="fitCenter"
         android:src="@mipmap/ic_launcher" />
