@@ -1,5 +1,8 @@
 package hu.csalad.messenger.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.LaunchedEffect
 import hu.csalad.messenger.data.parseFormat
 import java.io.File
 import kotlinx.coroutines.withContext
@@ -167,7 +170,7 @@ fun MessageBubble(
         isOnlyEmoji(message.text)
     val theirs = if (isMine) null else Options.theirs(chatId)?.let { Color(it) }
     val background: Brush = when {
-        isBig -> SolidColor(Color.Transparent)
+        isBig || message.isSticker -> SolidColor(Color.Transparent)
         isMine -> fillBrush(chatColor)
         else -> SolidColor(theirs ?: colors.surfaceContainer)
     }
@@ -216,7 +219,7 @@ fun MessageBubble(
             Column(
                 modifier = Modifier
                     .widthIn(max = 260.dp)
-                    .shadow(if (isMine || isBig) 0.dp else 1.dp, shape)
+                    .shadow(if (isMine || isBig || message.isSticker) 0.dp else 1.dp, shape)
                     .clip(shape)
                     .background(background)
                     .border(
@@ -228,7 +231,7 @@ fun MessageBubble(
                         onClick = {
                             when (message.kind) {
                                 Kind.TEXT -> showTime = !showTime
-                                Kind.IMAGE -> onOpenImage()
+                                Kind.IMAGE -> if (!message.isSticker) onOpenImage()
                                 Kind.FILE -> scope.launch {
                                     try {
                                         if (message.parts > 0 && Repo.cachedSize(context, message.id) == 0L) {
@@ -291,7 +294,9 @@ fun MessageBubble(
                         lineHeight = if (isBig) 56.sp else 20.sp,
                         modifier = inset
                     )
-                    Kind.IMAGE -> if (album != null) {
+                    Kind.IMAGE -> if (message.isSticker) {
+                        Sticker(chatId, message.id)
+                    } else if (album != null) {
                         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             album.chunked(2).forEach { pair ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -312,8 +317,7 @@ fun MessageBubble(
                     }
                     Kind.AUDIO -> VoiceRow(chatId, message, player, isMine, foreground)
                     Kind.LOCATION -> Column(modifier = inset) {
-                        Text("📍 Itt vagyok", color = foreground, fontWeight = FontWeight.SemiBold)
-                        Text("Koppints a térképhez", color = foreground, fontSize = 13.sp)
+                        LocationText(message, foreground)
                     }
                     Kind.FILE -> if (isVideoName(message.text)) {
                         VideoTile(message)
@@ -389,6 +393,38 @@ fun MessageBubble(
             }
         }
     }
+}
+
+@Composable
+private fun Sticker(chatId: String, messageId: String) {
+    val state = imageState(chatId, messageId, 360)
+    Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+        if (state is ImageState.Ready) {
+            Image(state.bitmap.asImageBitmap(), contentDescription = "Matrica", modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun LocationText(message: Message, color: Color) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(message.until) {
+        while (message.until > now) {
+            delay(15_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val left = message.until - System.currentTimeMillis()
+    val title = when {
+        message.until == 0L -> "📍 Itt vagyok"
+        left > 0 -> "📡 Élő helyzet · még ${(left / 60_000) + 1} perc"
+        else -> "📍 Az élő megosztás véget ért"
+    }
+    Text(title, color = color, fontWeight = FontWeight.SemiBold)
+    Text(
+        if (left > 0) "Koppints a legfrissebb ponthoz" else "Koppints a térképhez",
+        color = color, fontSize = 13.sp
+    )
 }
 
 /** Videó: ha már le van töltve, az első képkockája látszik. */
@@ -649,6 +685,7 @@ fun MessageActions(
     isPinned: Boolean,
     onPin: () -> Unit,
     seen: List<String> = emptyList(),
+    onSaveSticker: (() -> Unit)? = null,
     onForward: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -692,6 +729,7 @@ fun MessageActions(
             seen.forEach {
                 Text("👁 $it", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
+            if (onSaveSticker != null) MenuRow("Mentés a matricáim közé", onSaveSticker)
             MenuRow("Válasz", onReply)
             MenuRow("Továbbítás", onForward)
             MenuRow(if (isPinned) "Kitűzés levétele" else "Kitűzés", onPin)

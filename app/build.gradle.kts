@@ -96,6 +96,9 @@ dependencies {
     // Hang- és videóhívás
     implementation("io.getstream:stream-webrtc-android:1.3.9")
 
+    // Saját matrica: a háttér levágása a telefonon
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+
     // Videó tömörítése küldés előtt
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")

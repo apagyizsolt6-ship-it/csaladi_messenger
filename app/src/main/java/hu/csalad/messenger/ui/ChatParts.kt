@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material.icons.outlined.Person
@@ -277,7 +278,8 @@ fun AttachTiles(
     onFile: () -> Unit,
     onScan: () -> Unit,
     onVideo: () -> Unit,
-    onContact: () -> Unit
+    onContact: () -> Unit,
+    onSticker: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -308,7 +310,8 @@ fun AttachTiles(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Tile("Videó felvétel", Icons.Outlined.Videocam, Modifier.weight(1f), onVideo)
-                Spacer(Modifier.weight(2f))
+                Tile("Matrica", Icons.Outlined.EmojiEmotions, Modifier.weight(1f), onSticker)
+                Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -336,7 +339,7 @@ private fun Tile(label: String, icon: ImageVector, modifier: Modifier, onClick: 
 fun ChatImages(chatId: String, onOpen: (Message) -> Unit, onDismiss: () -> Unit) {
     val images by produceState<List<Message>?>(null, chatId) {
         value = try {
-            Repo.recentMessages(chatId, 1000).filter { it.kind == Kind.IMAGE }
+            Repo.recentMessages(chatId, 1000).filter { it.kind == Kind.IMAGE && !it.isSticker }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

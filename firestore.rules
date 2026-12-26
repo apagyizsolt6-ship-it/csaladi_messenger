@@ -179,10 +179,13 @@ service cloud.firestore {
               .affectedKeys().hasOnly([me()]))
           // Saját élő helyzet frissítése, a lejáratig
           || (resource.data.sender == me() && resource.data.kind == 'location'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lat', 'lng'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lat', 'lng', 'until'])
             && request.resource.data.lat is number
             && request.resource.data.lng is number
-            && request.time.toMillis() < resource.data.get('until', 0))
+            // A lejárat csak rövidíthető (leállítás)
+            && request.resource.data.until is int
+            && request.resource.data.until <= resource.data.get('until', 0)
+            && request.time.toMillis() < resource.data.get('until', 0) + 60000)
           // Saját szöveges üzenet szerkesztése
           || (resource.data.sender == me() && resource.data.kind == 'text'
             && request.resource.data.diff(resource.data).affectedKeys()

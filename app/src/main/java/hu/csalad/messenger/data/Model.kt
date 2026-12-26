@@ -54,8 +54,15 @@ data class Message(
     /** Hány darabban van fent a nagy fájl; 0, ha egyben. */
     val parts: Int = 0,
     /** Kik hallgatták meg a hangüzenetet. */
-    val heard: Set<String> = emptySet()
-)
+    val heard: Set<String> = emptySet(),
+    /** Élő helyzetnél eddig frissül; 0, ha egyszeri. */
+    val until: Long = 0
+) {
+    val isSticker get() = kind == Kind.IMAGE && text == STICKER
+}
+
+/** A matrica olyan kép, amelynek a szövege ez. */
+const val STICKER = "sticker"
 
 private val VIDEO_ENDINGS = listOf(".mp4", ".3gp", ".webm", ".mov", ".mkv")
 
@@ -70,7 +77,7 @@ private const val ALBUM_GAP_MS = 2 * 60_000L
  * reakciót kapott kép külön marad, hogy azok látsszanak.
  */
 fun albums(messages: List<Message>): Map<String, List<Message>> {
-    fun fits(m: Message) = m.kind == Kind.IMAGE && m.replyTo == null && m.reactions.isEmpty()
+    fun fits(m: Message) = m.kind == Kind.IMAGE && !m.isSticker && m.replyTo == null && m.reactions.isEmpty()
     val result = mutableMapOf<String, List<Message>>()
     var start = 0
     while (start < messages.size) {
@@ -100,7 +107,7 @@ fun otherMember(chatId: String, me: String): String? =
 
 /** A csevegéslistában és az értesítésben látszó rövid szöveg. */
 fun previewText(kind: String, text: String): String = when (kind) {
-    Kind.IMAGE -> "📷 Kép"
+    Kind.IMAGE -> if (text == STICKER) "🌟 Matrica" else "📷 Kép"
     Kind.AUDIO -> "🎤 Hangüzenet"
     Kind.LOCATION -> "📍 Tartózkodási hely"
     Kind.DELETED -> "Törölt üzenet"

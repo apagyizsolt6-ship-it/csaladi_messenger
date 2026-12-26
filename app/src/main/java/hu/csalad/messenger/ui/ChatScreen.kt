@@ -1,5 +1,9 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.service.LiveLocationService
+import hu.csalad.messenger.data.STICKER
+import hu.csalad.messenger.call.Phase
+import hu.csalad.messenger.call.CallActivity
 import hu.csalad.messenger.service.ScheduledSend
 import hu.csalad.messenger.data.listTimeLabel
 import hu.csalad.messenger.data.seenBy
@@ -480,6 +484,25 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             }
             if (isBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Uploads.Progress(chatId)
+            // Folyó hívásnál innen lehet visszamenni
+            val call = remember(now) { Calls.session?.takeIf { it.phase != Phase.FINISHED } }
+            if (call != null) {
+                Text(
+                    "📞 Folyamatban lévő hívás · vissza",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF22A447))
+                        .clickable {
+                            context.startActivity(
+                                Intent(context, CallActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+            }
             ScheduledBanner(chatId)
             Composer(
                 onSchedule = { text, at ->
@@ -516,15 +539,26 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                         Repo.sendMedia(context, chatId, Kind.AUDIO, bytes, duration, ::toast)
                     }
                 },
-                onLocation = {
+                onSticker = { bytes ->
+                    launchTask {
+                        Repo.sendMedia(context, chatId, Kind.IMAGE, bytes, 0, ::toast, STICKER)
+                    }
+                },
+                onLocation = { minutes ->
                     launchTask {
                         val location = CurrentLocation.get(context)
                         if (location == null) {
                             toast("Nem sikerült. Be van kapcsolva a helymeghatározás?")
-                        } else {
+                        } else if (minutes == 0) {
                             Repo.sendLocation(
                                 chatId, location.latitude, location.longitude, ::toast
                             )
+                        } else {
+                            val until = System.currentTimeMillis() + minutes * 60_000L
+                            val id = Repo.sendLiveLocation(
+                                chatId, location.latitude, location.longitude, until, ::toast
+                            )
+                            LiveLocationService.start(context, chatId, id, until)
                         }
                     }
                 },
@@ -569,6 +603,13 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     names[uid]?.let { "$it · utoljára ${listTimeLabel(at)}" +
                         if (dateOf(at) == LocalDate.now()) "-kor nézte" else " nézte" }
                 },
+            onSaveSticker = if (message.isSticker) ({
+                selected = null
+                launchTask {
+                    saveSticker(context, Repo.loadMedia(context, chatId, message.id).readBytes())
+                    toast("Elmentve a matricáid közé")
+                }
+            }) else null,
             isPinned = message.id in pins,
             onPin = {
                 Repo.setPinned(chatId, message.id, message.id !in pins, ::toast)
@@ -651,7 +692,8 @@ private fun Composer(
     onMedia: (List<Uri>) -> Unit,
     onFile: (Uri, String?) -> Unit,
     onVoice: (ByteArray, Long) -> Unit,
-    onLocation: () -> Unit,
+    onLocation: (Int) -> Unit,
+    onSticker: (ByteArray) -> Unit,
     toast: (String) -> Unit,
     replying: Pair<String, String>?,
     editing: Message?,
@@ -688,6 +730,9 @@ private fun Composer(
     }
     LifecycleResumeEffect(chatId) { onPauseOrDispose { stopTyping() } }
     var isMenuOpen by remember { mutableStateOf(false) }
+    var isPickingSticker by remember { mutableStateOf(false) }
+    var isMakingSticker by rememberSaveable { mutableStateOf(false) }
+    var liveMinutes by rememberSaveable { mutableIntStateOf(0) }
     var isScheduling by remember { mutableStateOf(false) }
     var isAskingLocation by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
@@ -805,7 +850,7 @@ private fun Composer(
     val location = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
-        if (granted.values.any { it }) onLocation()
+        if (granted.values.any { it }) onLocation(liveMinutes)
         else toast("A hely küldéséhez engedélyezd a helymeghatározást.")
     }
 
@@ -885,6 +930,10 @@ private fun Composer(
             onScan = {
                 isMenuOpen = false
                 startScan(context, toast) { request -> scanner.launch(request) }
+            },
+            onSticker = {
+                isMenuOpen = false
+                isPickingSticker = true
             },
             onVideo = {
                 isMenuOpen = false
@@ -998,23 +1047,52 @@ private fun Composer(
         }
     }
 
+    if (isPickingSticker) {
+        StickerDialog(
+            onSend = {
+                isPickingSticker = false
+                onSticker(it)
+            },
+            onNew = {
+                isPickingSticker = false
+                isMakingSticker = true
+            },
+            onDismiss = { isPickingSticker = false }
+        )
+    }
+    if (isMakingSticker) {
+        StickerMaker {
+            isMakingSticker = false
+            isPickingSticker = true
+        }
+    }
+
     if (isAskingLocation) {
+        fun send(minutes: Int) {
+            isAskingLocation = false
+            liveMinutes = minutes
+            location.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
         AlertDialog(
             onDismissRequest = { isAskingLocation = false },
-            title = { Text("Elküldöd, hol vagy most?") },
-            text = { Text("Egyszer küldi el a mostani helyedet, utána nem követ.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    isAskingLocation = false
-                    location.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
-                        )
+            title = { Text("Hol vagy?") },
+            text = {
+                Column {
+                    TextButton(onClick = { send(0) }) { Text("📍 Egyszer elküldöm") }
+                    TextButton(onClick = { send(15) }) { Text("📡 Élőben 15 percig") }
+                    TextButton(onClick = { send(60) }) { Text("📡 Élőben 1 óráig") }
+                    Text(
+                        "Élő megosztásnál értesítés látszik, onnan bármikor leállíthatod.",
+                        style = MaterialTheme.typography.labelMedium
                     )
-                }) { Text("Küldés") }
+                }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { isAskingLocation = false }) { Text("Mégse") }
             }
         )

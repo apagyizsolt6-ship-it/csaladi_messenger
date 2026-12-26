@@ -316,6 +316,31 @@ object Repo {
     fun sendLocation(chatId: String, lat: Double, lng: Double, onError: (String) -> Unit) =
         send(chatId, Kind.LOCATION, "", mapOf("lat" to lat, "lng" to lng), onError = onError)
 
+    /** Élő helyzet: az üzenet azonosítóját adja vissza, hogy frissíteni lehessen. */
+    fun sendLiveLocation(
+        chatId: String,
+        lat: Double,
+        lng: Double,
+        until: Long,
+        onError: (String) -> Unit
+    ): String {
+        val id = messagesCol(chatId).document().id
+        send(
+            chatId, Kind.LOCATION, "", mapOf("lat" to lat, "lng" to lng, "until" to until),
+            messageId = id, onError = onError
+        )
+        return id
+    }
+
+    fun moveLiveLocation(chatId: String, messageId: String, lat: Double, lng: Double) {
+        messagesCol(chatId).document(messageId).update("lat", lat, "lng", lng)
+    }
+
+    /** Leállítás: a lejárat mostantól számít. */
+    fun endLiveLocation(chatId: String, messageId: String) {
+        messagesCol(chatId).document(messageId).update("until", System.currentTimeMillis())
+    }
+
     suspend fun sendMedia(
         context: Context,
         chatId: String,
@@ -474,7 +499,8 @@ object Repo {
                 ) + listOfNotNull(
                     ("size" to FieldValue.delete()).takeIf { message.size > 0 },
                     ("parts" to FieldValue.delete()).takeIf { message.parts > 0 },
-                    ("heard" to FieldValue.delete()).takeIf { message.heard.isNotEmpty() }
+                    ("heard" to FieldValue.delete()).takeIf { message.heard.isNotEmpty() },
+                    ("until" to FieldValue.delete()).takeIf { message.until > 0 }
                 )
             )
             if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO ||
@@ -573,7 +599,8 @@ object Repo {
             isEdited = contains("editedAt"),
             size = getLong("size") ?: 0,
             parts = (getLong("parts") ?: 0).toInt(),
-            heard = (get("heard") as? Map<*, *>).orEmpty().keys.map { "$it" }.toSet()
+            heard = (get("heard") as? Map<*, *>).orEmpty().keys.map { "$it" }.toSet(),
+            until = getLong("until") ?: 0
         )
     }
 

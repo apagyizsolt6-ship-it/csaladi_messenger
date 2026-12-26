@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- Élő helymegosztás, látható értesítéssel -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+
     <!-- Hang- és videóhívás -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -71,6 +74,16 @@
         <receiver
             android:name=".call.DeclineReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".service.LiveLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- A saját matricához a háttérlevágó modul letöltése -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="subject_segment" />
 
         <service
             android:name=".service.MessageService"

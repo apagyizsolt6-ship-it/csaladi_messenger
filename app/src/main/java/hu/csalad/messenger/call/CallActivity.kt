@@ -1,5 +1,6 @@
 package hu.csalad.messenger.call
 
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Context
@@ -106,7 +107,8 @@ class CallActivity : ComponentActivity() {
                     session = active,
                     name = name,
                     onAccept = { withPermissions(active) { begin(active) { active.accept() } } },
-                    onClose = { close(active.peer) }
+                    onClose = { close(active.peer) },
+                    onMessage = { openChat(active.peer) }
                 )
             }
         }
@@ -160,6 +162,16 @@ class CallActivity : ComponentActivity() {
             )
         }
         finish()
+    }
+
+    /** Írás hívás közben: a csevegés kinyílik, a hívás megy tovább. */
+    private fun openChat(peer: String) {
+        val me = Repo.uid ?: return
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(Notifier.EXTRA_CHAT, directChatId(me, peer))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 
     private fun begin(active: CallSession, action: () -> Unit) {
@@ -220,7 +232,8 @@ private fun CallActivity.CallScreen(
     session: CallSession,
     name: String,
     onAccept: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onMessage: () -> Unit
 ) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(session) {
@@ -323,6 +336,7 @@ private fun CallActivity.CallScreen(
                             Icons.AutoMirrored.Outlined.VolumeUp,
                             "Kihangosítás", if (session.isSpeaker) off else on
                         ) { session.toggleSpeaker() }
+                        RoundButton(Icons.AutoMirrored.Outlined.Chat, "Üzenet", on) { onMessage() }
                         if (session.isVideo) {
                             RoundButton(
                                 if (session.isCameraOn) Icons.Outlined.Videocam
