@@ -80,6 +80,18 @@
         </service>
 
         <receiver
+            android:name=".service.FamilyWidget"
+            android:exported="false"
+            android:label="Család">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/csalad_widget" />
+        </receiver>
+
+        <receiver
             android:name=".service.ReplyReceiver"
             android:exported="false" />
 

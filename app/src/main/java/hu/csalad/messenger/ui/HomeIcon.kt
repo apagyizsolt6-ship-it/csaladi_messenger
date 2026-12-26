@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -50,6 +51,7 @@ import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Repo
 import hu.csalad.messenger.data.Spot
 import hu.csalad.messenger.data.iconSpots
+import hu.csalad.messenger.service.FamilyWidget
 import hu.csalad.messenger.service.HomeBadge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -169,12 +171,39 @@ fun HomeIconSettings(members: List<Member>, familyOrder: List<String>, isOwner: 
         onClick = { putOnHomeScreen(context, icons.getValue(style)) },
         modifier = Modifier.fillMaxWidth()
     ) { Text("Kitétel a kezdőképernyőre") }
+    Button(
+        enabled = members.isNotEmpty(),
+        onClick = { putWidget(context, icons.getValue(style)) },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Widget kitétele (számmal)") }
+    Text(
+        "Ha a gomb után semmi nem történik: nyomj hosszan a kezdőképernyő üres részére, " +
+            "Widgetek → Családi Messenger → Család.",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     Text(
         "Ha a profilképek változnak, nyomd meg újra a gombot. Ha nem jelenik meg az ikon, " +
             "engedélyezd a parancsikonokat az app rendszerbeállításaiban.",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+
+/** Az ikont elmenti, a kint lévő widgetet frissíti, ha még nincs, kitenni próbálja. */
+private fun putWidget(context: Context, icon: Bitmap) {
+    HomeBadge.remember(context, icon)
+    if (FamilyWidget.ids(context).isNotEmpty()) {
+        FamilyWidget.draw(context)
+        Toast.makeText(context, "A widget frissítve", Toast.LENGTH_LONG).show()
+        return
+    }
+    val manager = AppWidgetManager.getInstance(context)
+    if (!manager.isRequestPinAppWidgetSupported ||
+        !manager.requestPinAppWidget(FamilyWidget.component(context), null, null)
+    ) {
+        Toast.makeText(context, "Tedd ki kézzel a Widgetek listájából.", Toast.LENGTH_LONG).show()
+    }
 }
 
 /** Ha már kint van, csak a képét cseréli. */

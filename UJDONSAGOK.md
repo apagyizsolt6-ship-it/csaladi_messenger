@@ -1,1 +1,1 @@
-Állítható hely az üzenetek között: Beállítások → Betűméret és térköz.
+„Család” widget a kezdőképernyőre, rajta az olvasatlan üzenetek száma: Beállítások → Kezdőképernyő ikon → Widget kitétele.

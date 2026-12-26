@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.util.Log
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -45,7 +48,8 @@ object HomeBadge {
 
     /** Az olvasatlanok összege alapján frissíti a parancsikont. */
     suspend fun refresh(context: Context, me: String, chats: List<Chat>) {
-        if (!isPinned(context)) return
+        val pinned = isPinned(context)
+        if (!pinned && FamilyWidget.ids(context).isEmpty()) return
         var total = 0
         for (chat in chats) {
             if (!chat.isUnreadFor(me) || Notifier.visibleChat == chat.id) continue
@@ -58,10 +62,27 @@ object HomeBadge {
                 1
             }
         }
-        if (total == prefs(context).getInt("szam", 0)) return
         prefs(context).edit().putInt("szam", total).apply()
-        val icon = BitmapFactory.decodeFile(file(context).path) ?: return
-        ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut(context, icon)))
+        FamilyWidget.draw(context)
+        val icon = stored(context) ?: return
+        if (pinned) ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut(context, icon)))
+    }
+
+    private fun stored(context: Context): Bitmap? = BitmapFactory.decodeFile(file(context).path)
+
+    /** A widget képe: a látható rész lekerekítve, rajta a szám. Null, ha még nincs ikon. */
+    fun widgetIcon(context: Context): Bitmap? {
+        val full = withCount(stored(context) ?: return null, prefs(context).getInt("szam", 0))
+        val side = full.width * 2 / 3
+        val edge = (full.width - side) / 2
+        val result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = BitmapShader(full, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setTranslate(-edge.toFloat(), -edge.toFloat()) })
+        }
+        val corner = side * 0.24f
+        Canvas(result).drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), corner, corner, paint)
+        return result
     }
 
     /** Piros kör a számmal, a jobb felső sarokban, még a kerek ikonon belül. */
