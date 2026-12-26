@@ -33,9 +33,17 @@ object HomeBadge {
     fun shortcut(context: Context, icon: Bitmap): ShortcutInfoCompat =
         ShortcutInfoCompat.Builder(context, SHORTCUT)
             .setShortLabel("Család")
-            .setIcon(IconCompat.createWithAdaptiveBitmap(withCount(icon, prefs(context).getInt("szam", 0))))
+            .setIcon(shortcutIcon(icon, prefs(context).getInt("szam", 0)))
             .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW))
             .build()
+
+    /**
+     * Szám nélkül rendes (a telefon formájára vágott) ikon. Olvasatlan üzenetnél átlátszó
+     * peremű kép, mert a rendes ikonból a telefon levágná a sarokból kilógó számot.
+     */
+    private fun shortcutIcon(icon: Bitmap, count: Int): IconCompat =
+        if (count <= 0) IconCompat.createWithAdaptiveBitmap(icon)
+        else IconCompat.createWithBitmap(cornerBadge(icon, count))
 
     fun isPinned(context: Context): Boolean = ShortcutManagerCompat
         .getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
@@ -76,6 +84,11 @@ object HomeBadge {
      */
     fun widgetIcon(context: Context): Bitmap? {
         val full = stored(context) ?: return null
+        return cornerBadge(full, prefs(context).getInt("szam", 0))
+    }
+
+    /** A kép látható része lekerekítve, a szám a jobb felső sarokból kissé kilógva. */
+    private fun cornerBadge(full: Bitmap, count: Int): Bitmap {
         val side = full.width * 2 / 3
         val edge = (full.width - side) / 2
         val margin = side / 10f
@@ -88,21 +101,9 @@ object HomeBadge {
         }
         val corner = side * 0.24f
         canvas.drawRoundRect(margin, margin, margin + side, margin + side, corner, corner, paint)
-        val count = prefs(context).getInt("szam", 0)
         if (count > 0) {
             drawBadge(canvas, margin + side * 0.93f, margin + side * 0.07f, side * 0.17f, count)
         }
-        return result
-    }
-
-    /** Piros kör a számmal, a jobb felső sarokban, még a kerek ikonon belül. */
-    private fun withCount(icon: Bitmap, count: Int): Bitmap {
-        if (count <= 0) return icon
-        val result = icon.copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = Canvas(result)
-        val x = result.width / 2f + result.width * 0.157f
-        val y = result.height / 2f - result.height * 0.157f
-        drawBadge(canvas, x, y, result.width * 0.106f, count)
         return result
     }
 
