@@ -1,5 +1,7 @@
 package hu.csalad.messenger
 
+import hu.csalad.messenger.ui.sharedContent
+import hu.csalad.messenger.ui.SharedContent
 import android.content.Intent
 import android.content.IntentSender
 import android.os.Bundle
@@ -19,18 +21,24 @@ class MainActivity : ComponentActivity() {
     /** Értesítésből megnyitandó csevegés. */
     private var requestedChat by mutableStateOf<String?>(null)
 
+    /** Más appból érkezett, még el nem küldött tartalom. */
+    private var shared by mutableStateOf<SharedContent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             requestedChat = intent.getStringExtra(Notifier.EXTRA_CHAT)
+            shared = sharedContent(this, intent)
         }
         setContent {
             MessengerTheme {
                 LockGate {
                     MessengerRoot(
                         requestedChat = requestedChat,
-                        onChatOpened = { requestedChat = null }
+                        onChatOpened = { requestedChat = null },
+                        shared = shared,
+                        onSharedDone = { shared = null }
                     )
                 }
             }
@@ -74,5 +82,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(Notifier.EXTRA_CHAT)?.let { requestedChat = it }
+        sharedContent(this, intent)?.let { shared = it }
     }
 }

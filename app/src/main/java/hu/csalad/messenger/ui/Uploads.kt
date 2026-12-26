@@ -58,8 +58,8 @@ object Uploads {
         }
     }
 
-    /** A kiválasztott képek és videók egymás után mennek fel. */
-    fun sendAll(context: Context, chatId: String, uris: List<Uri>) {
+    /** A kiválasztott képek, videók és fájlok egymás után mennek fel, utánuk a szöveg. */
+    fun sendAll(context: Context, chatId: String, uris: List<Uri>, note: String = "") {
         val app = context.applicationContext
         fun toast(text: String) = Toast.makeText(app, text, Toast.LENGTH_LONG).show()
         if (chatId in running) {
@@ -72,7 +72,8 @@ object Uploads {
                 uris.forEachIndexed { index, uri ->
                     val count = if (uris.size > 1) " (${index + 1}/${uris.size})" else ""
                     try {
-                        if (app.contentResolver.getType(uri)?.startsWith("video/") == true) {
+                        val type = app.contentResolver.getType(uri).orEmpty()
+                        if (type.startsWith("video/")) {
                             running[chatId] = Upload("videó tömörítése$count", 0)
                             val (name, bytes) = prepareVideo(app, uri)
                             if (chunkCount(bytes.size) == 0) {
@@ -82,6 +83,17 @@ object Uploads {
                                 Repo.sendLargeFile(
                                     app, chatId, name, bytes,
                                     { running[chatId] = Upload("videó$count", it) }, ::toast
+                                )
+                            }
+                        } else if (!type.startsWith("image/")) {
+                            running[chatId] = Upload("fájl$count", 0)
+                            val (name, bytes) = readFile(app, uri, null)
+                            if (chunkCount(bytes.size) == 0) {
+                                Repo.sendMedia(app, chatId, Kind.FILE, bytes, 0, ::toast, name)
+                            } else {
+                                Repo.sendLargeFile(
+                                    app, chatId, name, bytes,
+                                    { running[chatId] = Upload(name, it) }, ::toast
                                 )
                             }
                         } else {
@@ -95,6 +107,7 @@ object Uploads {
                         toast(Repo.describe(e))
                     }
                 }
+                if (note.isNotBlank()) Repo.sendText(chatId, note.trim(), null, ::toast)
             } finally {
                 running.remove(chatId)
             }

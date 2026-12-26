@@ -269,6 +269,30 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     var showProfile by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
     var editedImage by rememberSaveable(chatId) { mutableStateOf<String?>(null) }
+    // Több kép vagy videó küldése előtt lehet hozzá írni
+    var pendingMedia by remember(chatId) { mutableStateOf<List<Uri>>(emptyList()) }
+    if (pendingMedia.isNotEmpty()) {
+        var note by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { pendingMedia = emptyList() },
+            title = { Text("${pendingMedia.size} elem küldése") },
+            text = {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(4000) },
+                    placeholder = { Text("Írj hozzá (nem kötelező)") },
+                    maxLines = 4
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Uploads.sendAll(context, chatId, pendingMedia, note)
+                    pendingMedia = emptyList()
+                }) { Text("Küldés") }
+            },
+            dismissButton = { TextButton(onClick = { pendingMedia = emptyList() }) { Text("Mégse") } }
+        )
+    }
     var isBusy by remember { mutableStateOf(false) }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -532,7 +556,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     editing = null
                 },
                 onImage = { uri -> editedImage = uri.toString() },
-                onMedia = { uris -> Uploads.sendAll(context, chatId, uris) },
+                onMedia = { uris -> pendingMedia = uris },
                 onFile = { uri, name -> Uploads.send(context, chatId, uri, name) },
                 onVoice = { bytes, duration ->
                     launchTask {
@@ -609,6 +633,11 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     saveSticker(context, Repo.loadMedia(context, chatId, message.id).readBytes())
                     toast("Elmentve a matricáid közé")
                 }
+            }) else null,
+            onShare = if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO ||
+                message.kind == Kind.FILE) ({
+                selected = null
+                launchTask { shareOut(context, chatId, message) }
             }) else null,
             isPinned = message.id in pins,
             onPin = {

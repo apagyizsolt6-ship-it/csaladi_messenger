@@ -1,4 +1,4 @@
-- Matricák: kész családi készlet és saját matrica fotóból (+ menü).
+- Megosztás más appból a családnak (kép, videó, fájl, szöveg), és tovább más appba.\n- A kép felirata felülre került, hogy a billentyűzet ne takarja el; több képhez is írhatsz.\n- Matricák: kész családi készlet és saját matrica fotóból (+ menü).
 - Élő helymegosztás 15 percre vagy 1 órára.
 - Írás hívás közben (üzenet gomb a hívásnál).
 - Időzített üzenet (tartsd nyomva a Küldés gombot) és Mentett üzenetek.\n- Formázás: *félkövér*, _dőlt_, ~áthúzott~.\n- Látod, ki látta az üzeneted és ki hallgatta meg a hangot.\n- Videó küldése (galériából vagy felvétellel).

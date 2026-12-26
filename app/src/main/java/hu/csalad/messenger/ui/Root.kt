@@ -1,5 +1,9 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.savedChatId
+import hu.csalad.messenger.data.directChatId
+import hu.csalad.messenger.data.FAMILY_CHAT
+import android.widget.Toast
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +47,12 @@ private const val LIST = "lista"
 private const val SETTINGS = "beallitasok"
 
 @Composable
-fun MessengerRoot(requestedChat: String?, onChatOpened: () -> Unit) {
+fun MessengerRoot(
+    requestedChat: String?,
+    onChatOpened: () -> Unit,
+    shared: SharedContent? = null,
+    onSharedDone: () -> Unit = {}
+) {
     val context = LocalContext.current
     val updates: UpdateViewModel = viewModel()
 
@@ -59,7 +68,7 @@ fun MessengerRoot(requestedChat: String?, onChatOpened: () -> Unit) {
             val uid by userFlow.collectAsStateWithLifecycle(Repo.uid)
             when (val me = uid) {
                 null -> AuthScreen()
-                else -> SignedIn(me, requestedChat, onChatOpened, updates)
+                else -> SignedIn(me, requestedChat, onChatOpened, updates, shared, onSharedDone)
             }
         }
         UpdateDialog(updates)
@@ -99,14 +108,16 @@ private fun SignedIn(
     me: String,
     requestedChat: String?,
     onChatOpened: () -> Unit,
-    updates: UpdateViewModel
+    updates: UpdateViewModel,
+    shared: SharedContent?,
+    onSharedDone: () -> Unit
 ) {
     val membershipFlow = remember(me) { Repo.membershipFlow(me) }
     val membership by membershipFlow.collectAsStateWithLifecycle(Membership.UNKNOWN)
     when (membership) {
         Membership.UNKNOWN -> Connecting()
         Membership.NONE -> FamilyScreen()
-        Membership.MEMBER -> Home(me, requestedChat, onChatOpened, updates)
+        Membership.MEMBER -> Home(me, requestedChat, onChatOpened, updates, shared, onSharedDone)
     }
 }
 
@@ -115,7 +126,9 @@ private fun Home(
     me: String,
     requestedChat: String?,
     onChatOpened: () -> Unit,
-    updates: UpdateViewModel
+    updates: UpdateViewModel,
+    shared: SharedContent?,
+    onSharedDone: () -> Unit
 ) {
     val context = LocalContext.current
     var screen by rememberSaveable(me) { mutableStateOf(LIST) }
@@ -145,6 +158,23 @@ private fun Home(
         }
     }
     BackHandler(enabled = screen != LIST) { screen = LIST }
+
+    if (shared != null) {
+        val targets = listOf(FAMILY_CHAT to "Család") +
+            members.filter { it.uid != me }.map { directChatId(me, it.uid) to it.name } +
+            (savedChatId(me) to "🔖 Mentett üzenetek")
+        ShareDialog(shared, targets, onDismiss = onSharedDone) { chatId, text ->
+            if (shared.uris.isEmpty()) {
+                Repo.sendText(chatId, text.trim(), null) {
+                    Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Uploads.sendAll(context, chatId, shared.uris, text)
+            }
+            screen = chatId
+            onSharedDone()
+        }
+    }
 
     when (val current = screen) {
         LIST -> ChatListScreen(

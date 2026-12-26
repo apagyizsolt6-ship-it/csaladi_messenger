@@ -686,6 +686,7 @@ fun MessageActions(
     onPin: () -> Unit,
     seen: List<String> = emptyList(),
     onSaveSticker: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     onForward: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -731,6 +732,7 @@ fun MessageActions(
             }
             if (onSaveSticker != null) MenuRow("Mentés a matricáim közé", onSaveSticker)
             MenuRow("Válasz", onReply)
+            if (onShare != null) MenuRow("Megosztás más appba", onShare)
             MenuRow("Továbbítás", onForward)
             MenuRow(if (isPinned) "Kitűzés levétele" else "Kitűzés", onPin)
             if (message.sender == me && message.kind == Kind.TEXT) MenuRow("Szerkesztés", onEdit)

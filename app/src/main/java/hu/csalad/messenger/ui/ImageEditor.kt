@@ -125,6 +125,20 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                     }
                 ) { Text("Küldés") }
             }
+            // Felül van, hogy a billentyűzet ne takarja el, amit írsz
+            OutlinedTextField(
+                value = caption,
+                onValueChange = { caption = it.take(60) },
+                placeholder = { Text("Felirat a képre") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedPlaceholderColor = Color.LightGray,
+                    unfocusedPlaceholderColor = Color.LightGray
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
             val image = bitmap
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (image == null) {
@@ -178,19 +192,6 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                     )
                 }
             }
-            OutlinedTextField(
-                value = caption,
-                onValueChange = { caption = it.take(60) },
-                placeholder = { Text("Felirat a képre") },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedPlaceholderColor = Color.LightGray,
-                    unfocusedPlaceholderColor = Color.LightGray
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
             // Hely a telefon alsó gombjainak
             Spacer(Modifier.height(48.dp))
         }
