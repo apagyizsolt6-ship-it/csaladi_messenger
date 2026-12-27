@@ -1,5 +1,6 @@
 package hu.csalad.messenger
 
+import hu.csalad.messenger.data.Nicknames
 import hu.csalad.messenger.data.Scheduled
 import android.app.Application
 import hu.csalad.messenger.call.Calls
@@ -15,6 +16,7 @@ class MessengerApp : Application() {
         Notifier.createChannels(this)
         Look.load(this)
         Options.load(this)
+        Nicknames.load(this)
         Scheduled.load(this)
         AppLock.load(this)
         Calls.createChannel(this)

@@ -54,6 +54,7 @@ fun ProfileDialog(
     onDismiss: () -> Unit
 ) {
     var showImages by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -84,10 +85,12 @@ fun ProfileDialog(
                     Action("Videó", Icons.Outlined.Videocam) { onCall(true) }
                     Action("Keresés", Icons.Outlined.Search, onSearch)
                 }
+                Entry("Átnevezés (becenév)") { renaming = true }
                 Entry("Közös képek") { showImages = true }
                 Entry("Háttér és színek", onColors)
             }
         }
+        if (renaming) RenameDialog(member) { renaming = false }
         if (showImages) {
             ChatImages(chatId, onOpen = onOpenImage, onDismiss = { showImages = false })
         }

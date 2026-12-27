@@ -20,7 +20,14 @@ object Kind {
     const val FILE = "file"
 }
 
-class Member(val uid: String, val name: String, val photo: ByteArray? = null)
+class Member(
+    val uid: String,
+    /** Ami látszik: a saját becenév, ha van. */
+    val name: String,
+    val photo: ByteArray? = null,
+    /** Amit ő maga adott meg. */
+    val realName: String = name
+)
 
 data class Presence(val online: Boolean, val lastSeen: Long)
 

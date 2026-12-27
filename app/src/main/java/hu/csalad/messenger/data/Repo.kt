@@ -106,11 +106,17 @@ object Repo {
             }
         }.distinctUntilChanged()
 
-    fun membersFlow(): Flow<List<Member>> = membersCol.live().map { snapshot ->
-        snapshot.documents
-            .map { Member(it.id, it.getString("name").orEmpty(), it.getBlob("photo")?.toBytes()) }
-            .sortedBy { it.name.lowercase() }
-    }
+    fun membersFlow(): Flow<List<Member>> =
+        combine(membersCol.live(), Nicknames.all) { snapshot, nicknames ->
+            val me = uid
+            snapshot.documents
+                .map {
+                    val real = it.getString("name").orEmpty()
+                    val shown = if (it.id == me) real else nicknames[it.id] ?: real
+                    Member(it.id, shown, it.getBlob("photo")?.toBytes(), real)
+                }
+                .sortedBy { it.realName.lowercase() }
+        }
 
     suspend fun memberList(): List<Member> = membersCol.get().await().documents.map {
         Member(it.id, it.getString("name").orEmpty())

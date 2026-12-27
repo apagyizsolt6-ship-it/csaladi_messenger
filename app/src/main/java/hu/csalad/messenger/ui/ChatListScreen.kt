@@ -113,7 +113,12 @@ fun ChatListScreen(
     val rows = listOf(ChatItem(FAMILY_CHAT, "Család", null, byId[FAMILY_CHAT] ?: Chat(FAMILY_CHAT))) + direct
 
     var muting by remember { mutableStateOf<ChatItem?>(null) }
-    muting?.let { row -> MuteDialog(row.chatId, row.title) { muting = null } }
+    muting?.let { row ->
+        // Családtagnál menü jön (átnevezés is), a közös csevegéseknél csak a némítás
+        val person = members.firstOrNull { it.uid != me && directChatId(me, it.uid) == row.chatId }
+        if (person != null) PersonMenu(person, row.chatId) { muting = null }
+        else MuteDialog(row.chatId, row.title) { muting = null }
+    }
 
     val family = rows.first()
     val myName = names[me].orEmpty()
@@ -254,7 +259,7 @@ private fun FamilyCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(fillBrush())
-            .combinedClickable(onLongClickLabel = "Némítás", onLongClick = onLongClick, onClick = onClick)
+            .combinedClickable(onLongClickLabel = "Lehetőségek", onLongClick = onLongClick, onClick = onClick)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -315,7 +320,7 @@ private fun ChatRow(
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
-            .combinedClickable(onLongClickLabel = "Némítás", onLongClick = onLongClick, onClick = onClick)
+            .combinedClickable(onLongClickLabel = "Lehetőségek", onLongClick = onLongClick, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)

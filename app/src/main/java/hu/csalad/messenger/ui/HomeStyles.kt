@@ -333,7 +333,7 @@ private fun GradientRow(
                 if (isFamily) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surfaceContainer
             )
-            .combinedClickable(onLongClickLabel = "Némítás", onLongClick = onLongClick, onClick = onClick)
+            .combinedClickable(onLongClickLabel = "Lehetőségek", onLongClick = onLongClick, onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -394,7 +394,7 @@ private fun TileHome(
                             .clip(RoundedCornerShape(30.dp))
                             .background((row.color ?: fillColor()).copy(alpha = 0.18f))
                             .combinedClickable(
-                                onLongClickLabel = "Némítás",
+                                onLongClickLabel = "Lehetőségek",
                                 onLongClick = { onMute(row) },
                                 onClick = { onOpen(row.chatId) }
                             )
@@ -432,7 +432,7 @@ private fun TileHome(
                     .clip(RoundedCornerShape(30.dp))
                     .background(fillBrush())
                     .combinedClickable(
-                        onLongClickLabel = "Némítás",
+                        onLongClickLabel = "Lehetőségek",
                         onLongClick = { onMute(family) },
                         onClick = { onOpen(family.chatId) }
                     )

@@ -1,3 +1,4 @@
+- Becenevek: nyomd hosszan a családtagot, és válaszd az Átnevezést. Csak a te telefonodon látszik.
 - Két új kezdőképernyő-stílus (Beállítások → Kinézet): Színátmenet és Csempék, alsó menüvel és keresővel.
 - Híváskor hallod, hogy kicsöng; a hívás képernyőjén már csak a kis kör alakú kép látszik.
 - A felirat már írás közben látszik a képen, és a színgombok nem csúsznak a telefon gombjaira.
