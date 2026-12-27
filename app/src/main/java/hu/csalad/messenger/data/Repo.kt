@@ -1,5 +1,6 @@
 package hu.csalad.messenger.data
 
+import com.google.firebase.firestore.Source
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
@@ -492,6 +493,47 @@ object Repo {
         val me = uid ?: return
         messagesCol(chatId).document(messageId)
             .update(FieldPath.of("reactions", me), emoji ?: FieldValue.delete())
+    }
+
+    /**
+     * A családi kör minden üzenetének és csatolmányának végleges törlése; csak a család
+     * létrehozójának engedik a szabályok. A törölt üzenetek számát adja vissza.
+     */
+    suspend fun clearFamilyChat(context: Context): Int {
+        var total = 0
+        while (true) {
+            val page = messagesCol(FAMILY_CHAT).limit(100).get(Source.SERVER).await()
+            if (page.isEmpty) break
+            var batch = db.batch()
+            var count = 0
+            suspend fun commit() {
+                if (count == 0) return
+                withTimeout(60_000) { batch.commit().await() }
+                batch = db.batch()
+                count = 0
+            }
+            for (document in page.documents) {
+                val message = document.toMessage()
+                if (message.kind == Kind.IMAGE || message.kind == Kind.AUDIO || message.kind == Kind.FILE) {
+                    val ids = if (message.parts == 0) listOf(message.id)
+                    else (0 until message.parts).map { chunkId(message.id, it) }
+                    ids.forEach {
+                        batch.delete(mediaDoc(FAMILY_CHAT, it))
+                        count++
+                    }
+                    mediaFile(context, message.id).delete()
+                }
+                batch.delete(document.reference)
+                count++
+                if (count >= 60) commit()
+            }
+            commit()
+            total += page.size()
+        }
+        val pins = chatDoc(FAMILY_CHAT).collection("pins").get(Source.SERVER).await()
+        pins.documents.forEach { it.reference.delete().await() }
+        if (total > 0) chatDoc(FAMILY_CHAT).update("lastText", CLEARED_TEXT).await()
+        return total
     }
 
     fun deleteMessage(

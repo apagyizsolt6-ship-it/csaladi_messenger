@@ -183,6 +183,7 @@ fun SettingsScreen(
                 }
                 val qrCode = config?.code
                 if (showQr && qrCode != null) InviteQrDialog(qrCode) { showQr = false }
+                if (config?.owner == me) ClearFamilyChatButton()
                 Text("Családtagok", style = MaterialTheme.typography.titleMedium)
                 members.forEach { member ->
                     Row(

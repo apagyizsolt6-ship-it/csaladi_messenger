@@ -130,6 +130,11 @@ service cloud.firestore {
                 && request.resource.data.lastAt == resource.data.lastAt)))
         );
 
+      // A közös csevegés teljes törlése után az előnézet cseréje; csak a család létrehozója
+      allow update: if chatId == 'csalad' && isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastText'])
+        && request.resource.data.lastText == 'A beszélgetés törölve';
+
       match /pins/{messageId} {
         allow read: if inChat(chatId);
         allow create, update: if inChat(chatId)
@@ -203,13 +208,19 @@ service cloud.firestore {
         );
       }
 
+      match /messages/{messageId} {
+        // Végleges törlés: csak a közös csevegésben, csak a család létrehozójának
+        allow delete: if chatId == 'csalad' && isOwner();
+      }
+
       match /media/{messageId} {
         allow get: if inChat(chatId);
         allow create: if inChat(chatId)
           && request.resource.data.keys().hasOnly(['owner', 'data'])
           && request.resource.data.owner == me()
           && request.resource.data.data is bytes;
-        allow delete: if inChat(chatId) && resource.data.owner == me();
+        allow delete: if inChat(chatId)
+          && ((chatId == 'csalad' && isOwner()) || resource.data.owner == me());
       }
     }
   }

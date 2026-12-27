@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.CLEARED_TEXT
 import hu.csalad.messenger.data.HomeStyle
 import hu.csalad.messenger.data.savedChatId
 import android.Manifest
@@ -296,6 +297,7 @@ internal fun previewLine(row: ChatItem, me: String, names: Map<String, String>):
     val chat = row.chat
     return when {
         chat.lastAt == 0L -> "Még nincs üzenet"
+        chat.lastText == CLEARED_TEXT -> CLEARED_TEXT
         chat.lastSender == me -> "Te: ${chat.lastText}"
         row.chatId == FAMILY_CHAT -> "${names[chat.lastSender] ?: "Volt tag"}: ${chat.lastText}"
         else -> chat.lastText

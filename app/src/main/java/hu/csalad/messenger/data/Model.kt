@@ -144,6 +144,9 @@ fun parseCallRecord(text: String): CallInfo? {
     return CallInfo(kind.startsWith("📹"), duration)
 }
 
+/** A közös csevegés előnézete törlés után; a Firebase-szabályok is ezt a szöveget engedik. */
+const val CLEARED_TEXT = "A beszélgetés törölve"
+
 // Összetéveszthető karakterek (0/O, 1/I/L) nélkül
 private const val CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
