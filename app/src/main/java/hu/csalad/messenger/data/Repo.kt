@@ -263,6 +263,15 @@ object Repo {
             .live(MetadataChanges.INCLUDE)
             .map { snapshot -> snapshot.documents.map { it.toMessage() } }
 
+    /** Az utolsó olvasás óta érkezettek (legfeljebb 100), az olvasatlanok számolásához. */
+    fun newMessagesFlow(chatId: String, since: Long): Flow<List<Message>> =
+        messagesCol(chatId)
+            .whereGreaterThan("createdAt", Timestamp(Date(since)))
+            .orderBy("createdAt")
+            .limit(100)
+            .live()
+            .map { snapshot -> snapshot.documents.map { it.toMessage() } }
+
     suspend fun fetchMessage(chatId: String, messageId: String): Message? {
         val doc = messagesCol(chatId).document(messageId).get().await()
         return if (doc.exists()) doc.toMessage() else null

@@ -280,7 +280,7 @@ private fun FamilyCard(
         }
         if (row.chat.isUnreadFor(me)) {
             Text(
-                "Új",
+                unreadLabel(row.chat, me),
                 color = fillColor(),
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
@@ -355,9 +355,14 @@ private fun ChatRow(
                 )
             }
             if (isUnread) {
-                Box(
-                    Modifier.size(11.dp)
+                Text(
+                    unreadLabel(chat, me),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
                         .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
         }

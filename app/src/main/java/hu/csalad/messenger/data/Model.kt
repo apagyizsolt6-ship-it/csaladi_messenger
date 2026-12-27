@@ -122,6 +122,28 @@ fun previewText(kind: String, text: String): String = when (kind) {
     else -> parseFormat(text).text.replace('\n', ' ').take(120)
 }
 
+/** Egy hívás nyoma a csevegésben; a hívó küldi, mindkét fél látja. */
+data class CallInfo(val isVideo: Boolean, val duration: String?)
+
+fun callRecord(isVideo: Boolean, talkedMillis: Long?): String {
+    val icon = if (isVideo) "📹" else "📞"
+    return if (talkedMillis == null) {
+        "$icon Nem fogadott ${if (isVideo) "videóhívás" else "hívás"}"
+    } else {
+        "$icon ${if (isVideo) "Videóhívás" else "Hívás"} · ${durationLabel(talkedMillis)}"
+    }
+}
+
+private val answeredCall = Regex("(📞 Hívás|📹 Videóhívás) · (\\d+:\\d\\d)")
+
+/** Null, ha a szöveg nem hívásbejegyzés. */
+fun parseCallRecord(text: String): CallInfo? {
+    if (text == callRecord(false, null)) return CallInfo(false, null)
+    if (text == callRecord(true, null)) return CallInfo(true, null)
+    val (kind, duration) = answeredCall.matchEntire(text)?.destructured ?: return null
+    return CallInfo(kind.startsWith("📹"), duration)
+}
+
 // Összetéveszthető karakterek (0/O, 1/I/L) nélkül
 private const val CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 

@@ -1,5 +1,7 @@
 package hu.csalad.messenger.call
 
+import android.util.Rational
+import android.app.PictureInPictureParams
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import android.Manifest
 import android.app.KeyguardManager
@@ -94,15 +96,36 @@ class CallActivity : ComponentActivity() {
         }
     }
 
+    /** Kis ablakban csak a videó látszik, gombok nélkül. */
+    var isSmall by mutableStateOf(false)
+        private set
+
+    /** Folyó videóhívást kis ablakba teszi; hamis, ha nem lehet. */
+    private fun minimize(): Boolean {
+        val active = session ?: return false
+        if (!active.isVideo || active.phase == Phase.INCOMING || active.phase == Phase.FINISHED) return false
+        return runCatching {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()
+            )
+        }.getOrDefault(false)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        minimize()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         handle(intent)
+        addOnPictureInPictureModeChangedListener { isSmall = it.isInPictureInPictureMode }
         setContent {
             val active = session
             if (active != null) {
-                BackHandler { moveTaskToBack(true) }
+                BackHandler { if (!minimize()) moveTaskToBack(true) }
                 CallScreen(
                     session = active,
                     name = name,
@@ -152,6 +175,11 @@ class CallActivity : ComponentActivity() {
 
     /** A hívás külön feladatban fut, ezért a végén magunk nyitjuk vissza a csevegést. */
     private fun close(peer: String) {
+        // Kis ablakból nem ugrunk vissza magunktól az appba
+        if (isInPictureInPictureMode) {
+            finish()
+            return
+        }
         val keyguard = getSystemService(KeyguardManager::class.java)
         val me = Repo.uid
         if (me != null && !keyguard.isKeyguardLocked) {
@@ -167,6 +195,7 @@ class CallActivity : ComponentActivity() {
     /** Írás hívás közben: a csevegés kinyílik, a hívás megy tovább. */
     private fun openChat(peer: String) {
         val me = Repo.uid ?: return
+        minimize()
         startActivity(
             Intent(this, MainActivity::class.java)
                 .putExtra(Notifier.EXTRA_CHAT, directChatId(me, peer))
@@ -268,7 +297,7 @@ private fun CallActivity.CallScreen(
         if (remote != null) {
             Video(session, remote, Modifier.fillMaxSize(), isOverlay = false, isMirrored = false)
         }
-        Column(
+        if (!isSmall) Column(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

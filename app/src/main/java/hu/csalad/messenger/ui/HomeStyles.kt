@@ -1,5 +1,7 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.parseCallRecord
+import hu.csalad.messenger.data.Kind
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -139,13 +141,31 @@ private fun BottomMenu(tab: Int, onTab: (Int) -> Unit, onSettings: () -> Unit) {
 
 @Composable
 private fun CallList(me: String, members: List<Member>, modifier: Modifier) {
+    val context = LocalContext.current
+    val others = members.filter { it.uid != me }
+    var history by remember { mutableStateOf<List<Pair<String, Message>>?>(null) }
+    LaunchedEffect(others.map { it.uid }) {
+        val all = mutableListOf<Pair<String, Message>>()
+        for (member in others) {
+            try {
+                Repo.recentMessages(directChatId(me, member.uid), 200)
+                    .filter { it.kind == Kind.TEXT && parseCallRecord(it.text) != null }
+                    .forEach { all.add(member.uid to it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Még nem beszéltek: nincs előzmény
+            }
+        }
+        history = all.sortedByDescending { it.second.createdAt }.take(50)
+    }
     LazyColumn(
         modifier = modifier.statusBarsPadding(),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item { Text("Hívások", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
-        items(members.filter { it.uid != me }, key = { it.uid }) { member ->
+        items(others, key = { it.uid }) { member ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -158,6 +178,46 @@ private fun CallList(me: String, members: List<Member>, modifier: Modifier) {
                 Avatar(member.name, memberColor(member.uid), 50.dp, member.photo)
                 Text(member.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 CallButtons(member)
+            }
+        }
+        item { Text("Előzmények", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        val entries = history
+        if (entries == null) item { Text("Betöltés…") }
+        else if (entries.isEmpty()) item { Text("Még nincs hívás.") }
+        else items(entries, key = { it.first + it.second.id }) { (uid, message) ->
+            val member = others.firstOrNull { it.uid == uid }
+            val info = parseCallRecord(message.text)
+            if (member != null && info != null) {
+                val outgoing = message.sender == me
+                val what = when {
+                    info.duration != null -> "${if (outgoing) "Kimenő" else "Bejövő"} · ${info.duration}"
+                    outgoing -> "Kimenő · nem vette fel"
+                    else -> "Nem fogadott"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable(onClickLabel = "Visszahívás") {
+                            context.startActivity(Calls.intent(context, member.uid, member.name, info.isVideo))
+                        }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(if (info.isVideo) Icons.Outlined.Videocam else Icons.Outlined.Call, contentDescription = null)
+                    Column(Modifier.weight(1f)) {
+                        Text(member.name, fontWeight = FontWeight.Bold)
+                        Text(
+                            what,
+                            fontSize = 13.sp,
+                            color = if (info.duration == null && !outgoing) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(listTimeLabel(message.createdAt), style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }
@@ -187,9 +247,9 @@ private fun Circle(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NewBadge(background: Color, content: Color) {
+private fun NewBadge(label: String, background: Color, content: Color) {
     Text(
-        "Új",
+        label,
         color = content,
         fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
@@ -357,7 +417,7 @@ private fun GradientRow(
             if (row.chat.lastAt > 0) {
                 Text(listTimeLabel(row.chat.lastAt), style = MaterialTheme.typography.labelMedium)
             }
-            if (row.chat.isUnreadFor(me)) NewBadge(fillColor(), onFill())
+            if (row.chat.isUnreadFor(me)) NewBadge(unreadLabel(row.chat, me), fillColor(), onFill())
         }
     }
 }
@@ -415,7 +475,7 @@ private fun TileHome(
                             maxLines = 2,
                             textAlign = TextAlign.Center
                         )
-                        if (row.chat.isUnreadFor(me)) NewBadge(fillColor(), onFill())
+                        if (row.chat.isUnreadFor(me)) NewBadge(unreadLabel(row.chat, me), fillColor(), onFill())
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Circle(Icons.AutoMirrored.Outlined.Chat, "Üzenet: ${row.title}") { onOpen(row.chatId) }
                             if (member != null) CallButtons(member)
@@ -447,7 +507,7 @@ private fun TileHome(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
-                    if (family.chat.isUnreadFor(me)) NewBadge(onFill(), fillColor())
+                    if (family.chat.isUnreadFor(me)) NewBadge(unreadLabel(family.chat, me), onFill(), fillColor())
                 }
                 Text(
                     previewLine(family, me, names),

@@ -1,5 +1,6 @@
 package hu.csalad.messenger.call
 
+import hu.csalad.messenger.data.callRecord
 import android.media.ToneGenerator
 import android.content.Context
 import android.media.AudioDeviceInfo
@@ -77,6 +78,8 @@ class CallSession(
     private var callListener: ListenerRegistration? = null
     private var candidateListener: ListenerRegistration? = null
     private var hasRemote = false
+    /** A kimenő hívást a kiszolgáló elutasította: nem történt hívás. */
+    private var isRejected = false
     /** A hívó ezt hallja, amíg a másik fél telefonja csörög. */
     private var ringback: ToneGenerator? = null
     private val pending = mutableListOf<IceCandidate>()
@@ -146,6 +149,7 @@ class CallSession(
                         if (phase == Phase.FINISHED) {
                             if (error == null) Signaling.end(callee)
                         } else if (error != null) {
+                            isRejected = true
                             finish(
                                 if (Repo.isPermissionDenied(error)) {
                                     "A hívást a Firebase elutasította. Vagy nincsenek közzétéve " +
@@ -388,7 +392,6 @@ class CallSession(
 
     private fun finish(reason: String, tellPeer: Boolean = true) {
         if (phase == Phase.FINISHED) return
-        val before = phase
         phase = Phase.FINISHED
         message = reason
         worker.removeCallbacks(timeout)
@@ -397,9 +400,10 @@ class CallSession(
         candidateListener?.remove()
         if (tellPeer && callId.isNotEmpty()) Signaling.end(callee)
         if (callId.isNotEmpty()) Signaling.deleteOwnCandidates(callee)
-        // Ha a hívó nem ért célt, a másik fél üzenetben is lássa
-        if (!isIncoming && before == Phase.RINGING && tellPeer) {
-            Repo.sendText(directChatId(Repo.uid.orEmpty(), peer), "📞 Nem fogadott hívás") {}
+        // A hívó jegyzi be a csevegésbe; ebből lesz a hívásnapló
+        if (!isIncoming && callId.isNotEmpty() && !isRejected) {
+            val talked = if (connectedAt > 0) SystemClock.elapsedRealtime() - connectedAt else null
+            Repo.sendText(directChatId(Repo.uid.orEmpty(), peer), callRecord(isVideo, talked)) {}
         }
         release()
     }

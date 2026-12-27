@@ -1,5 +1,6 @@
 package hu.csalad.messenger.service
 
+import hu.csalad.messenger.data.parseCallRecord
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -75,6 +76,8 @@ object Notifier {
                 continue
             }
             if (chat.lastAt <= prefs.getLong(chat.id, 0)) continue
+            // A lezajlott hívás bejegyzéséről nem kell külön szólni
+            if (parseCallRecord(chat.lastText)?.duration != null) continue
             if (!canNotify(context)) continue
             // Némított csevegésről nem szólunk, utólag sem
             if (Options.isMuted(chat.id)) {
