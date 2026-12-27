@@ -1,5 +1,10 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.net.Uri
@@ -93,6 +98,8 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
         }
     }
     val light = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.Gray)
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    val bottomSpace = bars.calculateTopPadding() + bars.calculateBottomPadding()
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(
             modifier = Modifier
@@ -100,7 +107,8 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                 .background(Color.Black)
                 .safeDrawingPadding()
                 .imePadding()
-                .padding(12.dp),
+                .padding(12.dp)
+                .padding(bottom = bottomSpace),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -175,6 +183,9 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                                 }
                                 drawPath(path, line.color, style = stroke)
                             }
+                            drawIntoCanvas {
+                                drawCaption(it.nativeCanvas, size.width, size.height, caption.trim())
+                            }
                         }
                     }
                 }
@@ -192,8 +203,6 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                     )
                 }
             }
-            // Hely a telefon alsó gombjainak
-            Spacer(Modifier.height(48.dp))
         }
     }
 }
@@ -218,23 +227,25 @@ private fun render(source: Bitmap, lines: List<Line>, caption: String): Bitmap {
         paint.color = line.color.toArgb()
         canvas.drawPath(path, paint)
     }
-    if (caption.isNotEmpty()) {
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            textAlign = Paint.Align.CENTER
-            textSize = width * 0.065f
-            isFakeBoldText = true
-            setShadowLayer(width * 0.012f, 0f, 0f, android.graphics.Color.BLACK)
-        }
-        val wide = text.measureText(caption)
-        if (wide > width * 0.94f) text.textSize *= width * 0.94f / wide
-        val baseline = height - width * 0.06f
-        // Sötét sáv a szöveg mögött, hogy világos képen is olvasható legyen
-        val band = Paint().apply { color = 0x99000000.toInt() }
-        val metrics = text.fontMetrics
-        val pad = width * 0.02f
-        canvas.drawRect(0f, baseline + metrics.ascent - pad, width, baseline + metrics.descent + pad, band)
-        canvas.drawText(caption, width / 2f, baseline, text)
-    }
+    drawCaption(canvas, width, height, caption)
     return result
+}
+
+/** A felirat a kép alján, sötét sávon; az előnézet és a küldött kép is ezt használja. */
+private fun drawCaption(canvas: android.graphics.Canvas, width: Float, height: Float, caption: String) {
+    if (caption.isEmpty()) return
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textAlign = Paint.Align.CENTER
+        textSize = width * 0.065f
+        isFakeBoldText = true
+    }
+    val wide = text.measureText(caption)
+    if (wide > width * 0.94f) text.textSize *= width * 0.94f / wide
+    val baseline = height - width * 0.06f
+    val band = Paint().apply { color = 0x99000000.toInt() }
+    val metrics = text.fontMetrics
+    val pad = width * 0.02f
+    canvas.drawRect(0f, baseline + metrics.ascent - pad, width, baseline + metrics.descent + pad, band)
+    canvas.drawText(caption, width / 2f, baseline, text)
 }
