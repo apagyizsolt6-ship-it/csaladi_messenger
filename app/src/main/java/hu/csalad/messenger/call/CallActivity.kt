@@ -261,27 +261,12 @@ private fun CallActivity.CallScreen(
     val membersFlow = remember { Repo.membersFlow() }
     val members by membersFlow.collectAsState(emptyList())
     val photo = members.firstOrNull { it.uid == session.peer }?.photo
-    val picture = remember(photo?.contentHashCode()) { photo?.let(Images::fromBytes)?.asImageBitmap() }
     val remote = session.remoteVideo
     val local = session.localVideo
 
     Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1B2744), Color(0xFF07090F))))) {
         if (remote != null) {
             Video(session, remote, Modifier.fillMaxSize(), isOverlay = false, isMirrored = false)
-        } else if (picture != null) {
-            Image(
-                bitmap = picture,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(Color(0x99000000), Color(0x55000000), Color(0xE6000000))
-                    )
-                )
-            )
         }
         Column(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),

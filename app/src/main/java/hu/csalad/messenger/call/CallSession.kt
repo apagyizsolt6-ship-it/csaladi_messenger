@@ -1,5 +1,6 @@
 package hu.csalad.messenger.call
 
+import android.media.ToneGenerator
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -76,6 +77,8 @@ class CallSession(
     private var callListener: ListenerRegistration? = null
     private var candidateListener: ListenerRegistration? = null
     private var hasRemote = false
+    /** A hívó ezt hallja, amíg a másik fél telefonja csörög. */
+    private var ringback: ToneGenerator? = null
     private val pending = mutableListOf<IceCandidate>()
 
     /** Akinek a nevén a hívás adata van: a hívott fél. */
@@ -118,6 +121,7 @@ class CallSession(
             if (call.state == CallDoc.ENDED) {
                 finish("A hívás véget ért.", tellPeer = false)
             } else if (!isIncoming && call.state == CallDoc.ACCEPTED && !hasRemote) {
+                stopRingback()
                 phase = Phase.CONNECTING
                 restartTimeout()
                 setRemote(SessionDescription(SessionDescription.Type.ANSWER, call.answer)) {
@@ -152,6 +156,7 @@ class CallSession(
                                 tellPeer = false
                             )
                         } else {
+                            startRingback()
                             watch()
                             listenCandidates()
                             heartbeat.run()
@@ -399,7 +404,24 @@ class CallSession(
         release()
     }
 
+    private fun startRingback() {
+        ringback = runCatching {
+            ToneGenerator(AudioManager.STREAM_VOICE_CALL, 80).apply {
+                startTone(ToneGenerator.TONE_SUP_RINGTONE)
+            }
+        }.getOrNull()
+    }
+
+    private fun stopRingback() {
+        ringback?.runCatching {
+            stopTone()
+            release()
+        }
+        ringback = null
+    }
+
     private fun release() {
+        stopRingback()
         localVideo = null
         remoteVideo = null
         runCatching { capturer?.stopCapture() }

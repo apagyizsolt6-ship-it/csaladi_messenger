@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.HomeStyle
 import hu.csalad.messenger.data.savedChatId
 import android.Manifest
 import android.annotation.SuppressLint
@@ -72,7 +73,7 @@ import hu.csalad.messenger.data.presenceLabel
 import hu.csalad.messenger.service.Notifier
 import kotlinx.coroutines.delay
 
-private data class ChatItem(
+internal data class ChatItem(
     val chatId: String,
     val title: String,
     val color: Color?,
@@ -116,6 +117,22 @@ fun ChatListScreen(
 
     val family = rows.first()
     val myName = names[me].orEmpty()
+    if (Options.homeStyle != HomeStyle.CLASSIC) {
+        StyledHome(
+            me = me,
+            members = members,
+            family = family,
+            direct = direct,
+            presence = direct.associate { row ->
+                row.chatId to members.firstOrNull { directChatId(me, it.uid) == row.chatId }
+                    ?.let { presenceLabel(presence[it.uid], now) }
+            },
+            onOpen = onOpen,
+            onSettings = onSettings,
+            onMute = { muting = it }
+        )
+        return
+    }
     Scaffold(
         modifier = Modifier.background(screenBrush()),
         containerColor = Color.Transparent
@@ -153,7 +170,7 @@ fun ChatListScreen(
     }
 }
 
-private fun greeting(hour: Int): String = when (hour) {
+internal fun greeting(hour: Int): String = when (hour) {
     in 5..9 -> "Jó reggelt"
     in 10..17 -> "Szép napot"
     else -> "Jó estét"
@@ -207,7 +224,7 @@ private fun PeopleRow(people: List<ChatItem>, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun OnlineAvatar(row: ChatItem, size: Int) {
+internal fun OnlineAvatar(row: ChatItem, size: Int) {
     Box(contentAlignment = Alignment.BottomEnd) {
         Avatar(row.title, row.color ?: fillColor(), size.dp, row.photo)
         if (row.isOnline) {
@@ -270,7 +287,7 @@ private fun FamilyCard(
     }
 }
 
-private fun previewLine(row: ChatItem, me: String, names: Map<String, String>): String {
+internal fun previewLine(row: ChatItem, me: String, names: Map<String, String>): String {
     val chat = row.chat
     return when {
         chat.lastAt == 0L -> "Még nincs üzenet"
@@ -344,7 +361,7 @@ private fun ChatRow(
 
 /** Addig látszik, amíg az értesítésekhez hiányzik valamelyik engedély. */
 @Composable
-private fun BackgroundHint() {
+internal fun BackgroundHint() {
     val context = LocalContext.current
     var canNotify by remember { mutableStateOf(Notifier.canNotify(context)) }
     var isExempt by remember { mutableStateOf(isBatteryExempt(context)) }

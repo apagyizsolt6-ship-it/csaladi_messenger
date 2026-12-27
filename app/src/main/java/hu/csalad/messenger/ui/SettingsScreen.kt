@@ -42,7 +42,8 @@ fun SettingsScreen(
     me: String,
     members: List<Member>,
     onBack: () -> Unit,
-    onCheckUpdate: () -> Unit
+    onCheckUpdate: () -> Unit,
+    onOpenSaved: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,6 +118,7 @@ fun SettingsScreen(
                 }
             },
             SettingsEntry("Kinézet", "Színek, világos vagy sötét", "🎨", 0xFFD6336C, SettingsGroup.LOOK) {
+                HomeStylePicker()
                 SettingsStylePicker()
                 ColorScale()
             },
@@ -192,6 +194,9 @@ fun SettingsScreen(
                         }
                     }
                 }
+            },
+            SettingsEntry("Mentett üzenetek", "Saját jegyzetek", "🔖", 0xFF7A5FD0, SettingsGroup.DATA) {
+                TextButton(onClick = onOpenSaved) { Text("Mentett üzenetek megnyitása") }
             },
             SettingsEntry("Frissítés", "Verzió", "🔄", 0xFF2B8A9E, SettingsGroup.ACCOUNT) {
                 Row(

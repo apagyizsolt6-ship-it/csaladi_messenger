@@ -19,6 +19,10 @@ enum class SettingsStyle(val label: String) {
     TILES("Csempék"), CARDS("Kártyák"), GLASS("Üveg"), MIXED("Kevert")
 }
 
+enum class HomeStyle(val label: String) {
+    CLASSIC("Eredeti"), GRADIENT("A · Színátmenet"), TILES("B · Csempék")
+}
+
 /** Gyorsválaszok, gépelés, csevegésenkénti szín és rezgés; csak ezen a telefonon érvényesek. */
 object Options {
     var quickReplies by mutableStateOf(listOf("Hazaértem", "Indulok", "Szeretlek"))
@@ -37,6 +41,8 @@ object Options {
     var autoClean by mutableStateOf(false)
         private set
     var settingsStyle by mutableStateOf(SettingsStyle.TILES)
+        private set
+    var homeStyle by mutableStateOf(HomeStyle.CLASSIC)
         private set
     private val mutes = mutableStateMapOf<String, Long>()
     private val theirChatColors = mutableStateMapOf<String, Long>()
@@ -58,6 +64,8 @@ object Options {
         autoClean = prefs.getBoolean("autoClean", false)
         settingsStyle = SettingsStyle.entries
             .firstOrNull { it.name == prefs.getString("beallStilus", null) } ?: SettingsStyle.TILES
+        homeStyle = HomeStyle.entries
+            .firstOrNull { it.name == prefs.getString("kezdoStilus", null) } ?: HomeStyle.CLASSIC
         for ((key, value) in prefs.all) {
             if (value is Long && key.startsWith("mute_")) mutes[key.removePrefix("mute_")] = value
             if (value is Long && key.startsWith("theirs_")) {
@@ -101,6 +109,11 @@ object Options {
     fun setSettingsStyle(context: Context, style: SettingsStyle) {
         settingsStyle = style
         prefs(context).edit().putString("beallStilus", style.name).apply()
+    }
+
+    fun setHomeStyle(context: Context, style: HomeStyle) {
+        homeStyle = style
+        prefs(context).edit().putString("kezdoStilus", style.name).apply()
     }
 
     fun isMuted(chatId: String, now: Long = System.currentTimeMillis()) = (mutes[chatId] ?: 0L) > now

@@ -188,7 +188,8 @@ private fun Home(
             me = me,
             members = members,
             onBack = { screen = LIST },
-            onCheckUpdate = updates::checkManually
+            onCheckUpdate = updates::checkManually,
+            onOpenSaved = { screen = savedChatId(me) }
         )
 
         else -> ChatScreen(

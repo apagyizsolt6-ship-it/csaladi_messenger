@@ -1,3 +1,5 @@
+- Két új kezdőképernyő-stílus (Beállítások → Kinézet): Színátmenet és Csempék, alsó menüvel és keresővel.
+- Híváskor hallod, hogy kicsöng; a hívás képernyőjén már csak a kis kör alakú kép látszik.
 - A felirat már írás közben látszik a képen, és a színgombok nem csúsznak a telefon gombjaira.
 - A képre írt felirat sötét sávot kapott, így világos képen is olvasható.
 - Megosztás más appból a családnak (kép, videó, fájl, szöveg), és tovább más appba.\n- A kép felirata felülre került, hogy a billentyűzet ne takarja el; több képhez is írhatsz.\n- Matricák: kész családi készlet és saját matrica fotóból (+ menü).
