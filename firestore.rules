@@ -156,7 +156,7 @@ service cloud.firestore {
           && request.resource.data.get('until', 0) is int
           && request.resource.data.get('size', 0) is int
           && request.resource.data.get('parts', 0) is int
-          && request.resource.data.get('parts', 0) <= 12
+          && request.resource.data.get('parts', 0) <= 30
           && request.resource.data.get('replyTo', '') is string
           && request.resource.data.get('replyTo', '').size() <= 40
           && request.resource.data.sender == me()

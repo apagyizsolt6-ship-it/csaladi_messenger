@@ -13,8 +13,8 @@ class StorageTest {
     fun onlyLargeFilesAreCut() {
         assertEquals(0, chunkCount(CHUNK_BYTES))
         assertEquals(2, chunkCount(CHUNK_BYTES + 1))
-        // A szabályok legfeljebb 12 darabot engednek
-        assertTrue(chunkCount(MAX_FILE_BYTES) <= 12)
+        // A szabályok legfeljebb 30 darabot engednek
+        assertTrue(chunkCount(MAX_FILE_BYTES) <= 30)
     }
 
     @Test

@@ -31,7 +31,7 @@ suspend fun readFile(context: Context, uri: Uri, asName: String? = null): Pair<S
                 if (count < 0) break
                 result.write(buffer, 0, count)
                 if (result.size() > MAX_FILE_BYTES) {
-                    throw IOException("Túl nagy fájl: legfeljebb 10 MB küldhető.")
+                    throw IOException("Túl nagy fájl: legfeljebb 25 MB küldhető.")
                 }
             }
         } ?: throw IOException("A fájl nem olvasható.")

@@ -4,7 +4,7 @@ package hu.csalad.messenger.data
 const val CHUNK_BYTES = 900 * 1024
 
 /** Ennél nagyobb fájlt nem küldünk. */
-const val MAX_FILE_BYTES = 10 * 1024 * 1024
+const val MAX_FILE_BYTES = 25 * 1024 * 1024
 
 /** Az ingyenes tárhely: 1 GiB. */
 const val QUOTA_BYTES = 1024L * 1024 * 1024
