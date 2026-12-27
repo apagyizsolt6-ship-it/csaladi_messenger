@@ -502,6 +502,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     query = null
                 }
             }
+            EffectOverlay(chatId, messages.firstOrNull(), Modifier.matchParentSize())
             }
             if (typing.isNotEmpty()) {
                 TypingBubble(if (other != null) null else typing.joinToString())

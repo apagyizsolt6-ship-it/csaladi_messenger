@@ -1,3 +1,4 @@
+- Üzenet-effektek (szívek, konfetti, hóesés) és meghívás QR-kóddal.
 - Hívásnapló a Hívások fülön, olvasatlanok száma, videóhívás kis ablakban.
 - Becenevek: nyomd hosszan a családtagot, és válaszd az Átnevezést. Csak a te telefonodon látszik.
 - Két új kezdőképernyő-stílus (Beállítások → Kinézet): Színátmenet és Csempék, alsó menüvel és keresővel.

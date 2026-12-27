@@ -177,6 +177,12 @@ fun SettingsScreen(
                 ) {
                     Text("Meghívó küldése")
                 }
+                var showQr by remember { mutableStateOf(false) }
+                TextButton(enabled = config != null, onClick = { showQr = true }) {
+                    Text("QR-kód mutatása")
+                }
+                val qrCode = config?.code
+                if (showQr && qrCode != null) InviteQrDialog(qrCode) { showQr = false }
                 Text("Családtagok", style = MaterialTheme.typography.titleMedium)
                 members.forEach { member ->
                     Row(

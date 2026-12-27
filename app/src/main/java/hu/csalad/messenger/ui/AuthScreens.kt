@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.displayCode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -158,6 +159,12 @@ fun FamilyScreen() {
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
             modifier = Modifier.fillMaxWidth()
         )
+        TextButton(
+            enabled = !isBusy,
+            onClick = {
+                scanInvite(context, onCode = { code = displayCode(it); message = null }) { message = it }
+            }
+        ) { Text("📷 QR-kód beolvasása") }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             enabled = !isBusy && name.isNotBlank() && code.isNotBlank(),

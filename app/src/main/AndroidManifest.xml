@@ -91,7 +91,7 @@
         <!-- A saját matricához a háttérlevágó modul letöltése -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="subject_segment" />
+            android:value="subject_segment,barcode_ui" />
 
         <service
             android:name=".service.MessageService"
