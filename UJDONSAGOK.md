@@ -1,3 +1,4 @@
+- Telepítő fájl (APK) is küldhető, legfeljebb 10 MB-ig; megnyitás előtt rákérdez az app.
 - Üzenet-effektek (szívek, konfetti, hóesés) és meghívás QR-kóddal.
 - Hívásnapló a Hívások fülön, olvasatlanok száma, videóhívás kis ablakban.
 - Becenevek: nyomd hosszan a családtagot, és válaszd az Átnevezést. Csak a te telefonodon látszik.

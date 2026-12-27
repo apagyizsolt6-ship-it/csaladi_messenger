@@ -148,6 +148,37 @@ fun MessageBubble(
     val replyAt = with(LocalDensity.current) { 56.dp.toPx() }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    var askInstall by remember { mutableStateOf(false) }
+    val openAttached: () -> Unit = {
+        scope.launch {
+            try {
+                if (message.parts > 0 && Repo.cachedSize(context, message.id) == 0L) {
+                    Toast.makeText(context, "Letöltés…", Toast.LENGTH_SHORT).show()
+                }
+                openFile(context, chatId, message.id, message.text, message.parts)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, Repo.describe(e), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    if (askInstall) {
+        AlertDialog(
+            onDismissRequest = { askInstall = false },
+            title = { Text("Telepítő fájl") },
+            text = {
+                Text("${message.text}\n\nCsak akkor telepítsd, ha tudod, mi ez, és a küldő tényleg neked szánta.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askInstall = false
+                    openAttached()
+                }) { Text("Megnyitás") }
+            },
+            dismissButton = { TextButton(onClick = { askInstall = false }) { Text("Mégse") } }
+        )
+    }
     // Jobbra húzva válasz az üzenetre
     val swipe = if (message.kind == Kind.DELETED) Modifier else Modifier.draggable(
         orientation = Orientation.Horizontal,
@@ -232,18 +263,7 @@ fun MessageBubble(
                             when (message.kind) {
                                 Kind.TEXT -> showTime = !showTime
                                 Kind.IMAGE -> if (!message.isSticker) onOpenImage()
-                                Kind.FILE -> scope.launch {
-                                    try {
-                                        if (message.parts > 0 && Repo.cachedSize(context, message.id) == 0L) {
-                                            Toast.makeText(context, "Letöltés…", Toast.LENGTH_SHORT).show()
-                                        }
-                                        openFile(context, chatId, message.id, message.text, message.parts)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, Repo.describe(e), Toast.LENGTH_LONG).show()
-                                    }
-                                }
+                                Kind.FILE -> if (isInstaller(message.text)) askInstall = true else openAttached()
                                 Kind.LOCATION -> {
                                     val lat = message.lat
                                     val lng = message.lng

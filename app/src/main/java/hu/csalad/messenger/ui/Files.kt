@@ -23,9 +23,6 @@ suspend fun readFile(context: Context, uri: Uri, asName: String? = null): Pair<S
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
         val safe = safeFileName(name ?: "fajl")
-        if (safe.endsWith(".apk", ignoreCase = true)) {
-            throw IOException("Telepítő fájlt biztonsági okból nem lehet küldeni.")
-        }
         val result = ByteArrayOutputStream()
         context.contentResolver.openInputStream(uri)?.use { input ->
             val buffer = ByteArray(16 * 1024)
@@ -41,18 +38,21 @@ suspend fun readFile(context: Context, uri: Uri, asName: String? = null): Pair<S
         safe to result.toByteArray()
     }
 
+/** Telepítő fájl: megnyitás előtt rákérdezünk. */
+fun isInstaller(name: String): Boolean = safeFileName(name).endsWith(".apk", ignoreCase = true)
+
 /** Letölti (ha még nincs meg), és megnyitja egy alkalmas appal. */
 suspend fun openFile(context: Context, chatId: String, messageId: String, name: String, parts: Int) {
     val source = Repo.loadMedia(context, chatId, messageId, parts)
     val safe = safeFileName(name)
-    if (safe.endsWith(".apk", ignoreCase = true)) throw IOException("Telepítő fájlt nem nyitok meg.")
     val copy = withContext(Dispatchers.IO) {
         val folder = File(context.cacheDir, "files/$messageId").apply { mkdirs() }
         source.copyTo(File(folder, safe), overwrite = true)
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", copy)
-    val type = MimeTypeMap.getSingleton()
-        .getMimeTypeFromExtension(safe.substringAfterLast('.', "").lowercase()) ?: "*/*"
+    val type = if (isInstaller(safe)) "application/vnd.android.package-archive" else
+        MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(safe.substringAfterLast('.', "").lowercase()) ?: "*/*"
     val view = Intent(Intent.ACTION_VIEW)
         .setDataAndType(uri, type)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
