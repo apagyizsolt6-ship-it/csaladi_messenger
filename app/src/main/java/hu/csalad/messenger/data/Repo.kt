@@ -329,6 +329,29 @@ object Repo {
         onError = onError
     )
 
+    /** Névre szóló üzenet a közös csevegésbe. */
+    fun sendRequest(text: String, replyTo: String?, request: Request, onError: (String) -> Unit) = send(
+        FAMILY_CHAT, Kind.TEXT, text,
+        buildMap {
+            if (replyTo != null) put("replyTo", replyTo)
+            put("to", request.to)
+            put("urgent", request.urgent)
+            put("due", request.due)
+            put("ask", request.ask)
+            put("remind", request.remind)
+        },
+        onError = onError
+    )
+
+    /** A saját válaszod egy neked szóló üzenetre. */
+    fun answer(messageId: String, state: String) {
+        val me = uid ?: return
+        messagesCol(FAMILY_CHAT).document(messageId).update(
+            FieldPath.of("answers", me),
+            mapOf("s" to state, "at" to System.currentTimeMillis())
+        )
+    }
+
     fun sendLocation(chatId: String, lat: Double, lng: Double, onError: (String) -> Unit) =
         send(chatId, Kind.LOCATION, "", mapOf("lat" to lat, "lng" to lng), onError = onError)
 
@@ -476,7 +499,7 @@ object Repo {
                     "lastSender" to me,
                     "lastAt" to now,
                     "readAt" to mapOf(me to now)
-                ),
+                ) + (extra["to"]?.let { mapOf("lastTo" to it, "lastToAt" to now) } ?: emptyMap()),
                 SetOptions.merge()
             )
         }.addOnFailureListener { onError(describe(it)) }
@@ -634,6 +657,8 @@ object Repo {
             members = (get("members") as? List<*>)?.filterIsInstance<String>().orEmpty(),
             lastText = getString("lastText").orEmpty(),
             lastSender = getString("lastSender").orEmpty(),
+            lastTo = (get("lastTo") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+            lastToAt = getTimestamp("lastToAt", ServerTimestampBehavior.ESTIMATE).toMillis(),
             lastAt = getTimestamp("lastAt", ServerTimestampBehavior.ESTIMATE).toMillis(),
             readAt = read.orEmpty().mapValues { (_, value) -> (value as? Timestamp).toMillis() }
         )
@@ -657,7 +682,25 @@ object Repo {
             size = getLong("size") ?: 0,
             parts = (getLong("parts") ?: 0).toInt(),
             heard = (get("heard") as? Map<*, *>).orEmpty().keys.map { "$it" }.toSet(),
-            until = getLong("until") ?: 0
+            until = getLong("until") ?: 0,
+            request = toRequest()
+        )
+    }
+
+    private fun DocumentSnapshot.toRequest(): Request? {
+        val to = (get("to") as? List<*>)?.filterIsInstance<String>().orEmpty()
+        if (to.isEmpty()) return null
+        val answers = (get("answers") as? Map<*, *>).orEmpty().entries.mapNotNull { (key, value) ->
+            val map = value as? Map<*, *> ?: return@mapNotNull null
+            "$key" to Reply("${map["s"]}", (map["at"] as? Number)?.toLong() ?: 0)
+        }.toMap()
+        return Request(
+            to = to,
+            urgent = getBoolean("urgent") == true,
+            due = getLong("due") ?: 0,
+            ask = getString("ask").orEmpty(),
+            remind = (getLong("remind") ?: 0).toInt(),
+            answers = answers
         )
     }
 

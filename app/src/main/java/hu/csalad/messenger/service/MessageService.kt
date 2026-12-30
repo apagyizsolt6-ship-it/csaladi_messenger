@@ -1,5 +1,6 @@
 package hu.csalad.messenger.service
 
+import hu.csalad.messenger.data.FAMILY_CHAT
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -37,6 +38,7 @@ class MessageService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
     private var callJob: Job? = null
+    private var requestJob: Job? = null
     private var watchedUid: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -74,6 +76,16 @@ class MessageService : Service() {
                     Notifier.handle(this@MessageService, me, chats, members)
                     HomeBadge.refresh(this@MessageService, me, chats)
                 }
+            }
+            requestJob?.cancel()
+            requestJob = scope.launch {
+                combine(
+                    Repo.messagesFlow(FAMILY_CHAT, REQUEST_LIMIT),
+                    Repo.membersFlow()
+                ) { messages, members -> messages to members }
+                    .collect { (messages, members) ->
+                        Requests.handle(this@MessageService, me, messages, members)
+                    }
             }
             callJob?.cancel()
             callJob = scope.launch(Dispatchers.Main) {
@@ -123,6 +135,9 @@ class MessageService : Service() {
     }
 }
 
+/** Ennyi legutóbbi családi üzenetben keresünk névre szólót. */
+private const val REQUEST_LIMIT = 60
+
 /** Biztonsági háló, ha a telefon leállította a háttérkapcsolatot. */
 class CheckWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
@@ -136,6 +151,11 @@ class CheckWorker(context: Context, params: WorkerParameters) :
             try {
                 val chats = Repo.fetchChats(me)
                 HomeBadge.refresh(context, me, chats)
+                Requests.handle(
+                    context, me,
+                    Repo.recentMessages(FAMILY_CHAT, REQUEST_LIMIT),
+                    Repo.membersFlow().first()
+                )
                 if (chats.any { it.isUnreadFor(me) }) {
                     Notifier.handle(context, me, chats, Repo.membersFlow().first())
                 }

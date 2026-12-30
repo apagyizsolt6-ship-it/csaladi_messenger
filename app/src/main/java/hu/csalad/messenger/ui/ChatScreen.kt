@@ -1,5 +1,10 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.material.icons.outlined.PushPin
+import hu.csalad.messenger.data.REQUEST_WINDOW_MS
+import hu.csalad.messenger.data.Request
+import hu.csalad.messenger.data.Answer
+import hu.csalad.messenger.data.ASK_WHERE
 import hu.csalad.messenger.service.LiveLocationService
 import hu.csalad.messenger.data.STICKER
 import hu.csalad.messenger.call.Phase
@@ -197,6 +202,11 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     var highlighted by remember(chatId) { mutableStateOf<String?>(null) }
     var replying by remember(chatId) { mutableStateOf<Message?>(null) }
     var editing by remember(chatId) { mutableStateOf<Message?>(null) }
+    // Névre szóló üzenet: csak a közös csevegésben
+    val noTag = Request(emptyList(), remind = 10)
+    var tag by remember(chatId) { mutableStateOf(noTag) }
+    var isTagging by remember(chatId) { mutableStateOf(false) }
+    var whereFor by remember(chatId) { mutableStateOf<String?>(null) }
     val quotes = remember(chatId) { mutableStateMapOf<String, Message>() }
     BackHandler(enabled = query != null) { query = null }
     LaunchedEffect(query != null) {
@@ -312,6 +322,27 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
         }
     }
 
+    // „Hol vagy?” válasz: a helyzet elküldése és a kérés lezárása
+    val whereLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        val asked = whereFor ?: return@rememberLauncherForActivityResult
+        whereFor = null
+        if (granted.values.none { it }) {
+            toast("A hely küldéséhez engedélyezd a helymeghatározást.")
+        } else {
+            launchTask {
+                val location = CurrentLocation.get(context)
+                if (location == null) {
+                    toast("Nem sikerült. Be van kapcsolva a helymeghatározás?")
+                } else {
+                    Repo.sendLocation(chatId, location.latitude, location.longitude, ::toast)
+                    Repo.answer(asked, Answer.DONE)
+                }
+            }
+        }
+    }
+
     Scaffold(
         modifier = Modifier.background(screenBrush()),
         containerColor = Color.Transparent,
@@ -365,6 +396,20 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     },
                     onImages = { showImages = true },
                     onSearch = { pool = null; query = "" }
+                )
+            }
+            val urgent = messages.firstOrNull {
+                val request = it.request
+                chatId == FAMILY_CHAT && request != null && request.urgent && it.sender != me &&
+                    it.kind != Kind.DELETED && me in request.to && me !in request.answers &&
+                    now - it.createdAt < REQUEST_WINDOW_MS
+            }
+            if (urgent != null && query == null) {
+                UrgentBanner(
+                    urgent,
+                    names[urgent.sender] ?: "Volt tag",
+                    onOpen = { jumpTo = urgent.id },
+                    onSeen = { Repo.answer(urgent.id, Answer.SEEN) }
                 )
             }
             if (showPins) {
@@ -478,7 +523,20 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                             onSwipeReply = {
                                 editing = null
                                 replying = message
-                            }
+                            },
+                            requestView = if (chatId != FAMILY_CHAT) null else RequestView(
+                                me, names,
+                                onAnswer = { item, state -> Repo.answer(item.id, state) },
+                                onWhere = { item ->
+                                    whereFor = item.id
+                                    whereLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }
+                            )
                         )
                     }
                 }
@@ -529,7 +587,35 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 )
             }
             ScheduledBanner(chatId)
+            val others = members.filter { it.uid != me }
+            if (isTagging) {
+                BackHandler { isTagging = false }
+                TagPanel(
+                    tag, others,
+                    onChange = { tag = it },
+                    onAskWhere = {
+                        Repo.sendRequest("Hol vagy?", null, tag.copy(ask = ASK_WHERE), ::toast)
+                        tag = noTag
+                        isTagging = false
+                    },
+                    onClear = {
+                        tag = noTag
+                        isTagging = false
+                    },
+                    onClose = { isTagging = false }
+                )
+            } else if (tag.to.isNotEmpty()) {
+                Text(
+                    "📌 ${tag.to.joinToString { names[it] ?: "?" }}" +
+                        (if (tag.urgent) " · 🔥 Sürgős" else "") + "  ✕",
+                    color = REQUEST_ORANGE,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { tag = noTag }.padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+            }
             Composer(
+                isTagged = tag.to.isNotEmpty(),
+                onTag = if (chatId == FAMILY_CHAT) ({ isTagging = !isTagging }) else null,
                 onSchedule = { text, at ->
                     ScheduledSend.plan(context, chatId, text, at)
                     toast("Időzítve: ${listTimeLabel(at)} ${timeLabel(at)}")
@@ -544,7 +630,13 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                         )
                         editing = null
                     } else {
-                        Repo.sendText(chatId, text, replying?.id, ::toast)
+                        if (tag.to.isEmpty()) {
+                            Repo.sendText(chatId, text, replying?.id, ::toast)
+                        } else {
+                            Repo.sendRequest(text, replying?.id, tag, ::toast)
+                            tag = noTag
+                            isTagging = false
+                        }
                         replying = null
                     }
                 },
@@ -727,7 +819,9 @@ private fun Composer(
     toast: (String) -> Unit,
     replying: Pair<String, String>?,
     editing: Message?,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    isTagged: Boolean = false,
+    onTag: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var text by rememberSaveable(chatId) { mutableStateOf("") }
@@ -1037,6 +1131,9 @@ private fun Composer(
                 ),
                 modifier = Modifier.weight(1f)
             )
+            if (onTag != null && editing == null) {
+                RoundButton(Icons.Outlined.PushPin, "Kinek fontos?", isFilled = isTagged, onClick = onTag)
+            }
             if (text.isBlank() && editing == null) {
                 // Gyors kamera: egy koppintás, fényképezés, küldés
                 RoundButton(Icons.Outlined.PhotoCamera, "Gyors fénykép", isFilled = false, enabled = !isBusy) {

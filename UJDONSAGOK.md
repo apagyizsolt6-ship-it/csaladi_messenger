@@ -1,3 +1,4 @@
+- „Kinek fontos?” a közös csevegésben: 📌 gombbal névre szóló, sürgős vagy határidős kérés, válaszgombok, „Kész” jelzés, emlékeztető és „Hol vagy?” (új Firebase-szabály kell)
 - A család létrehozója egyszerre törölheti a közös beszélgetést (Beállítások → Család; új Firebase-szabály kell).
 - Akár 25 MB-os fájl is küldhető (a Firebase-szabályokat egyszer frissíteni kell).
 - Telepítő fájl (APK) is küldhető, legfeljebb 10 MB-ig; megnyitás előtt rákérdez az app.

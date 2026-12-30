@@ -37,7 +37,10 @@ data class Chat(
     val lastText: String = "",
     val lastSender: String = "",
     val lastAt: Long = 0,
-    val readAt: Map<String, Long> = emptyMap()
+    val readAt: Map<String, Long> = emptyMap(),
+    /** A legutóbbi névre szóló üzenet címzettjei és ideje. */
+    val lastTo: List<String> = emptyList(),
+    val lastToAt: Long = 0
 ) {
     fun isUnreadFor(uid: String): Boolean =
         lastSender.isNotEmpty() && lastSender != uid && lastAt > (readAt[uid] ?: 0)
@@ -63,7 +66,9 @@ data class Message(
     /** Kik hallgatták meg a hangüzenetet. */
     val heard: Set<String> = emptySet(),
     /** Élő helyzetnél eddig frissül; 0, ha egyszeri. */
-    val until: Long = 0
+    val until: Long = 0,
+    /** Ha valakinek külön szól. */
+    val request: Request? = null
 ) {
     val isSticker get() = kind == Kind.IMAGE && text == STICKER
 }

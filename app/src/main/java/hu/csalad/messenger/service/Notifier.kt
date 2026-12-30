@@ -79,6 +79,11 @@ object Notifier {
             // A lezajlott hívás bejegyzéséről nem kell külön szólni
             if (parseCallRecord(chat.lastText)?.duration != null) continue
             if (!canNotify(context)) continue
+            // A nekem címzett kérésről külön, kiemelt értesítés szól
+            if (chat.id == FAMILY_CHAT && chat.lastToAt == chat.lastAt && me in chat.lastTo) {
+                prefs.edit().putLong(chat.id, chat.lastAt).apply()
+                continue
+            }
             // Némított csevegésről nem szólunk, utólag sem
             if (Options.isMuted(chat.id)) {
                 prefs.edit().putLong(chat.id, chat.lastAt).apply()
@@ -171,7 +176,7 @@ object Notifier {
     }
 
     /** A profilképet kör alakúra vágja. */
-    private fun round(source: Bitmap): Bitmap {
+    fun round(source: Bitmap): Bitmap {
         val side = minOf(source.width, source.height)
         val result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

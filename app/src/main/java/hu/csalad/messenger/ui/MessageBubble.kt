@@ -139,7 +139,8 @@ fun MessageBubble(
     /** Ha több képet küldtek egyszerre, a legrégebbivel kezdve. */
     album: List<Message>? = null,
     onAlbumOpen: (Message) -> Unit = {},
-    onAlbumLongPress: (Message) -> Unit = {}
+    onAlbumLongPress: (Message) -> Unit = {},
+    requestView: RequestView? = null
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -255,7 +256,11 @@ fun MessageBubble(
                     .background(background)
                     .border(
                         3.dp,
-                        if (isHighlighted) colors.onSurface else Color.Transparent,
+                        if (isHighlighted) colors.onSurface
+                        else if (requestView != null && message.kind != Kind.DELETED &&
+                            message.request?.isOpenFor(requestView.me) == true
+                        ) REQUEST_ORANGE
+                        else Color.Transparent,
                         shape
                     )
                     .combinedClickable(
@@ -276,6 +281,8 @@ fun MessageBubble(
                     )
             ) {
                 val inset = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                val request = message.request?.takeIf { message.kind == Kind.TEXT }
+                if (request != null && requestView != null) RequestTag(request, requestView)
                 if (message.replyTo != null && message.kind != Kind.DELETED) {
                     Column(
                         modifier = Modifier
@@ -312,6 +319,7 @@ fun MessageBubble(
                         color = foreground,
                         fontSize = if (isBig) 46.sp else 15.sp,
                         lineHeight = if (isBig) 56.sp else 20.sp,
+                        textDecoration = if (request?.isAllDone == true) TextDecoration.LineThrough else null,
                         modifier = inset
                     )
                     Kind.IMAGE -> if (message.isSticker) {
@@ -357,6 +365,9 @@ fun MessageBubble(
                         color = foreground,
                         modifier = inset
                     )
+                }
+                if (request != null && requestView != null) {
+                    RequestFooter(message, request, requestView, foreground)
                 }
             }
             if (isMine) {

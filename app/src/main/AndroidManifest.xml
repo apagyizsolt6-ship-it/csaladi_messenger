@@ -115,6 +115,10 @@
         </receiver>
 
         <receiver
+            android:name=".service.AnswerReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.ReplyReceiver"
             android:exported="false" />
 
