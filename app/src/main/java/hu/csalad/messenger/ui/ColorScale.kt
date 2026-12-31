@@ -1,5 +1,9 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.theirStops
+import hu.csalad.messenger.data.strongCode
+import hu.csalad.messenger.data.softCode
+import hu.csalad.messenger.data.SOFT_GRADIENTS
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -137,6 +141,32 @@ private fun TheirColorPicker(chatId: String) {
                         CircleShape
                     )
                     .clickable { Options.setTheirs(context, target, color) }
+                    .semantics { contentDescription = name }
+            )
+        }
+    }
+    Caption("Átmenetek")
+    val gradients = SOFT_GRADIENTS.mapIndexed { index, (name, colors) ->
+        Triple(name, softCode(index), colors)
+    } + GRADIENT_COLORS.mapIndexed { index, choice ->
+        Triple(choice.name, strongCode(index), theirStops(strongCode(index)))
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        gradients.forEach { (name, code, colors) ->
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(colors.map { Color(it) }))
+                    .border(
+                        if (chosen == code) 3.dp else 0.dp,
+                        if (chosen == code) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                        CircleShape
+                    )
+                    .clickable { Options.setTheirs(context, target, code) }
                     .semantics { contentDescription = name }
             )
         }

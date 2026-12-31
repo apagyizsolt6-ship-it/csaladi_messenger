@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.gradientStops
 import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -204,10 +205,8 @@ fun fillBrush(choice: ColorChoice? = null): Brush {
     if (choice == null && Look.premium) {
         return Brush.linearGradient(listOf(Color(0xFFF0D9A4), GoldDeep))
     }
-    val c = choice ?: Look.color
-    val first = fillColor(c)
-    val second = c.hue2?.let { Color(readableFill(it, c.sat, c.lig)) } ?: first
-    return Brush.linearGradient(listOf(first, second))
+    val stops = gradientStops(choice ?: Look.color).map { Color(it) }
+    return Brush.linearGradient(if (stops.size == 1) stops + stops else stops)
 }
 
 /** A kitöltésen olvasható szöveg és ikon színe. */

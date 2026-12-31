@@ -31,10 +31,52 @@ val BASE_COLORS: List<ColorChoice> = listOf(
 )
 
 val GRADIENT_COLORS: List<ColorChoice> = listOf(
-    blend("Naplemente", 20, 330, 75, 42), blend("Óceán", 220, 180, 75, 36),
-    blend("Erdő", 160, 95, 70, 27), blend("Galaxis", 260, 215, 65, 45),
-    blend("Cukorka", 330, 270, 65, 45), blend("Parázs", 0, 35, 80, 40)
+    blend("Naplemente", 45, 315, 85, 43), blend("Óceán", 245, 170, 85, 39),
+    blend("Erdő", 190, 75, 80, 29), blend("Galaxis", 290, 195, 80, 45),
+    blend("Cukorka", 345, 245, 80, 47), blend("Parázs", 340, 45, 90, 41),
+    blend("Sarkifény", 150, 280, 80, 37), blend("Málnaszörp", 355, 290, 80, 43),
+    blend("Trópus", 175, 55, 85, 33), blend("Alkony", 265, 20, 75, 43),
+    blend("Lagúna", 215, 140, 85, 36), blend("Levendula", 230, 320, 65, 49),
+    blend("Tűz", 0, 55, 95, 40), blend("Mélytenger", 270, 190, 85, 33),
+    blend("Tavasz", 110, 195, 75, 32), blend("Rubin", 325, 10, 85, 33),
+    blend("Éjszaka", 225, 295, 70, 30), blend("Arany-bordó", 50, 340, 80, 34)
 )
+
+/** Átmenetnél az árnyalatok a rövidebb úton találkoznak középen. */
+private fun middleHue(from: Float, to: Float): Float =
+    (from + (((to - from + 540f) % 360f) - 180f) / 2f + 360f) % 360f
+
+/** A kitöltés színei: átmenetnél sötétebbről világosabbra, három lépésben, hogy jól látsszon. */
+fun gradientStops(choice: ColorChoice): List<Int> {
+    val second = choice.hue2 ?: return listOf(readableFill(choice.hue, choice.sat, choice.lig))
+    return listOf(
+        readableFill(choice.hue, choice.sat, choice.lig * 0.7f),
+        readableFill(middleHue(choice.hue, second), choice.sat, choice.lig),
+        readableFill(second, choice.sat, min(0.62f, choice.lig * 1.35f))
+    )
+}
+
+/** A bejövő buborék világos átmenetei (sötét betűvel). */
+val SOFT_GRADIENTS: List<Pair<String, List<Long>>> = listOf(
+    "Hajnal" to listOf(0xFFFFC6E0, 0xFFFFE9B0), "Hab" to listOf(0xFFBDE4FF, 0xFFE6D2FF),
+    "Lime" to listOf(0xFFB8F2D0, 0xFFF2F7A8), "Őszibarack" to listOf(0xFFFFCBA8, 0xFFFFB8CF),
+    "Jég" to listOf(0xFFA9EDF0, 0xFFC9D6FF), "Orgona" to listOf(0xFFD9C2FF, 0xFFFFC9E3)
+)
+
+private const val STRONG_FROM = 101
+
+/** A bejövő buborék átmenetét negatív szám jelöli, hogy a sima színektől megkülönböztethető legyen. */
+fun softCode(index: Int): Long = -(index + 1L)
+fun strongCode(index: Int): Long = -(index + STRONG_FROM.toLong())
+
+/** A bejövő buborék színe vagy színei a tárolt érték alapján. */
+fun theirStops(code: Long): List<Long> {
+    if (code >= 0) return listOf(code)
+    val number = (-code).toInt()
+    val strong = GRADIENT_COLORS.getOrNull(number - STRONG_FROM)
+    if (strong != null) return gradientStops(strong).map { it.toLong() and 0xFFFFFFFFL }
+    return SOFT_GRADIENTS.getOrNull(number - 1)?.second ?: listOf(0xFFE1E3E8)
+}
 
 val DEFAULT_COLOR: ColorChoice = BASE_COLORS.first { it.name == "Zöld" }
 

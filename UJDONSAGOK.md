@@ -1,3 +1,4 @@
+- Látványosabb, háromszínű átmenetek, 18 fajta, és átmenetes bejövő buborék is
 - A teljes képes nézet Mentés gombja feljebb került
 - Családi (csoportos) hang- és videóhívás legfeljebb 4 főre
 - Családtagonkénti csengőhang és üzenethang 40 beépített hanggal vagy saját zenével, bökés, az SOS gomb a köszönés mellett

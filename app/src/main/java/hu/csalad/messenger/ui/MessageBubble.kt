@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.theirStops
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.WindowInsets
@@ -210,10 +211,13 @@ fun MessageBubble(
     // A magában álló emoji nagyban, buborék nélkül jelenik meg
     val isBig = Options.bigEmoji && message.kind == Kind.TEXT && message.replyTo == null &&
         isOnlyEmoji(message.text)
-    val theirs = if (isMine) null else Options.theirs(chatId)?.let { Color(it) }
+    val theirStops = if (isMine) null else Options.theirs(chatId)?.let { code -> theirStops(code).map { Color(it) } }
+    // A betű színét az átmenet közepe dönti el
+    val theirs = theirStops?.let { it[it.size / 2] }
     val background: Brush = when {
         isBig || message.isSticker -> SolidColor(Color.Transparent)
         isMine -> fillBrush(chatColor)
+        theirStops != null && theirStops.size > 1 -> Brush.linearGradient(theirStops)
         else -> SolidColor(theirs ?: colors.surfaceContainer)
     }
     val theirInk = theirs?.let { if (it.luminance() < 0.4f) Color.White else Color(0xFF1A1A22) }
