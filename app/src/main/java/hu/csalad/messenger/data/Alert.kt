@@ -6,6 +6,13 @@ const val SOS_PREFIX = "🆘 SOS"
 /** A telefonkeresés üzenete; a címzett telefonja erre hangosan csenget. */
 const val FIND_TEXT = "📢 Telefonkeresés: csörögj!"
 
+/** A bökés: a másik telefonja röviden rezeg. */
+const val NUDGE_TEXT = "👋 Bökés"
+const val NUDGE_WINDOW_MS = 2 * 60_000L
+
+fun isNudge(lastText: String, lastSender: String, lastAt: Long, me: String, now: Long): Boolean =
+    lastText == NUDGE_TEXT && lastSender.isNotEmpty() && lastSender != me && now - lastAt < NUDGE_WINDOW_MS
+
 /** Ennyi ideig riaszt még egy megkésve érkező jelzés. */
 const val ALERT_WINDOW_MS = 5 * 60_000L
 

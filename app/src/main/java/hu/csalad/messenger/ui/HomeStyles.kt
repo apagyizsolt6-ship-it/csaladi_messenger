@@ -310,8 +310,13 @@ private fun GradientHome(
                     .statusBarsPadding()
                     .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 44.dp)
             ) {
-                Text("CSALÁD", color = onFill(), letterSpacing = 3.sp, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Text(title(names[me].orEmpty()), color = onFill(), fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("CSALÁD", color = onFill(), letterSpacing = 3.sp, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(title(names[me].orEmpty()), color = onFill(), fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                    }
+                    SosButton()
+                }
                 Spacer(Modifier.height(16.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     items(direct.sortedBy { it.title.lowercase() }, key = { it.chatId }) { person ->
@@ -442,7 +447,15 @@ private fun TileHome(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text(title(names[me].orEmpty()) + " 👋", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title(names[me].orEmpty()) + " 👋", fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                SosButton()
+            }
+        }
         item { BackgroundHint() }
         items(direct.chunked(2)) { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

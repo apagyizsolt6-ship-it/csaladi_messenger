@@ -1,14 +1,16 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Surface
 import androidx.compose.ui.unit.dp
 import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +55,7 @@ fun SosButton(modifier: Modifier = Modifier) {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { left = 3 }
 
-    FloatingActionButton(
+    Surface(
         onClick = {
             permission.launch(
                 arrayOf(
@@ -63,11 +65,14 @@ fun SosButton(modifier: Modifier = Modifier) {
             )
         },
         shape = CircleShape,
-        containerColor = Color(0xFFE5342B),
+        color = Color(0xFFE5342B),
         contentColor = Color.White,
-        modifier = modifier.padding(16.dp)
+        shadowElevation = 4.dp,
+        modifier = modifier.size(52.dp)
     ) {
-        Text("SOS", fontWeight = FontWeight.Bold)
+        Box(contentAlignment = Alignment.Center) {
+            Text("SOS", fontWeight = FontWeight.Bold)
+        }
     }
 
     val seconds = left ?: return

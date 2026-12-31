@@ -201,6 +201,7 @@ private fun ListHeader(myName: String, onSettings: () -> Unit) {
                 maxLines = 2
             )
         }
+        SosButton()
         IconButton(onClick = onSettings) {
             Icon(Icons.Outlined.Settings, contentDescription = "Beállítások")
         }

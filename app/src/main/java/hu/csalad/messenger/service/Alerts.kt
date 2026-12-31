@@ -1,5 +1,7 @@
 package hu.csalad.messenger.service
 
+import hu.csalad.messenger.data.Options
+import hu.csalad.messenger.data.isNudge
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -41,6 +43,13 @@ object Alerts {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         for (chat in chats) {
+            if (isNudge(chat.lastText, chat.lastSender, chat.lastAt, me, now) &&
+                chat.lastAt > prefs.getLong(chat.id, 0) && !Options.isMuted(chat.id)
+            ) {
+                prefs.edit().putLong(chat.id, chat.lastAt).apply()
+                buzz(context)
+                continue
+            }
             if (!isAlert(chat.lastText, chat.lastSender, chat.lastAt, me, now)) continue
             if (chat.lastAt <= prefs.getLong(chat.id, 0)) continue
             prefs.edit().putLong(chat.id, chat.lastAt).apply()
@@ -48,6 +57,17 @@ object Alerts {
             val title = if (chat.lastText.startsWith(SOS_PREFIX)) "🆘 $name segítséget kér!"
             else "📢 $name keresi ezt a telefont"
             main.post { start(context.applicationContext, chat.id, title) }
+        }
+    }
+
+    /** Három rövid rezzenés, némított telefonon is. */
+    @Suppress("DEPRECATION")
+    private fun buzz(context: Context) {
+        runCatching {
+            context.getSystemService(Vibrator::class.java)?.vibrate(
+                VibrationEffect.createWaveform(longArrayOf(0, 250, 150, 250, 150, 500), -1),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+            )
         }
     }
 

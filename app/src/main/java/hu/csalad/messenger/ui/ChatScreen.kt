@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.NUDGE_TEXT
 import hu.csalad.messenger.service.OnlineWatch
 import androidx.compose.material.icons.outlined.PushPin
 import hu.csalad.messenger.data.REQUEST_WINDOW_MS
@@ -283,6 +284,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     var picked by remember(chatId) { mutableStateOf<Set<String>>(emptySet()) }
     var isDeletingPicked by remember(chatId) { mutableStateOf(false) }
     var isPickingDate by remember(chatId) { mutableStateOf(false) }
+    var nudgedAt by remember(chatId) { mutableStateOf(0L) }
     var showImages by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
@@ -404,7 +406,16 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     },
                     onImages = { showImages = true },
                     onSearch = { pool = null; query = "" },
-                    onDate = { isPickingDate = true }
+                    onDate = { isPickingDate = true },
+                    onNudge = if (other == null) null else ({
+                        if (System.currentTimeMillis() - nudgedAt > 10_000) {
+                            nudgedAt = System.currentTimeMillis()
+                            Repo.sendText(chatId, NUDGE_TEXT, null, ::toast)
+                            toast("Megbökted 👋")
+                        } else {
+                            toast("Várj egy kicsit a következő bökéssel.")
+                        }
+                    })
                 )
             }
             val urgent = messages.firstOrNull {

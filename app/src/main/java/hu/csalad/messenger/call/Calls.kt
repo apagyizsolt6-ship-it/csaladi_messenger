@@ -1,5 +1,7 @@
 package hu.csalad.messenger.call
 
+import hu.csalad.messenger.service.Sounds
+import hu.csalad.messenger.service.Ringer
 import hu.csalad.messenger.data.Member
 import hu.csalad.messenger.data.Images
 import android.widget.RemoteViews
@@ -38,6 +40,8 @@ object Calls {
 
     private const val CHANNEL = "hivasok"
     private const val TAG = "hivas"
+    // Saját csengőhangnál az értesítés néma, a hangot az app játssza le
+    private const val OWN_CHANNEL = "sajat_hivasok"
     private const val ID = 2
 
     /** A képernyőtől függetlenül él, amíg a hívás tart. */
@@ -123,7 +127,18 @@ object Calls {
         }
         val small = view(R.layout.call_small)
         val big = view(R.layout.call_big).apply { setTextViewText(R.id.call_text, text) }
-        val notification = NotificationCompat.Builder(context, channelId(AlertPrefs.ringtone(context)))
+        val own = Sounds.ringtoneFor(context, call.caller)
+        if (own != null) {
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(OWN_CHANNEL, "Hívások saját hanggal", NotificationManager.IMPORTANCE_HIGH)
+                    .apply {
+                        setSound(null, null)
+                        enableVibration(false)
+                    }
+            )
+        }
+        val channel = if (own != null) OWN_CHANNEL else channelId(AlertPrefs.ringtone(context))
+        val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(name)
             .setContentText(text)
@@ -142,9 +157,14 @@ object Calls {
         // Amíg nem reagál valaki, ismétlődjön a csengőhang
         notification.flags = notification.flags or android.app.Notification.FLAG_INSISTENT
         NotificationManagerCompat.from(context).notify(TAG, ID, notification)
+        if (own != null) {
+            val key = if (Sounds.chosen(context, call.caller) != null) call.caller else Sounds.EVERYONE
+            Ringer.ring(context.applicationContext, own, key)
+        }
     }
 
     fun stopRinging(context: Context) {
+        Ringer.stop()
         NotificationManagerCompat.from(context).cancel(TAG, ID)
     }
 }

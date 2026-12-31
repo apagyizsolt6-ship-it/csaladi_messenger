@@ -63,6 +63,8 @@ fun ProfileDialog(
     var showImages by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var isFinding by remember { mutableStateOf(false) }
+    var isChoosingSound by remember { mutableStateOf(false) }
+    if (isChoosingSound) RingtonePicker(member.uid, member.name) { isChoosingSound = false }
     if (isFinding) {
         val context = LocalContext.current
         AlertDialog(
@@ -115,6 +117,7 @@ fun ProfileDialog(
                 }
                 Entry("Átnevezés (becenév)") { renaming = true }
                 Entry("Közös képek") { showImages = true }
+                Entry("🎵 Saját csengőhang") { isChoosingSound = true }
                 Entry("📢 Telefon megkeresése") { isFinding = true }
                 Entry("Háttér és színek", onColors)
             }

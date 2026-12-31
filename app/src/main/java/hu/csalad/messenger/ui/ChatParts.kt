@@ -217,7 +217,8 @@ fun ChatChips(
     onPinned: () -> Unit,
     onImages: () -> Unit,
     onSearch: () -> Unit,
-    onDate: () -> Unit
+    onDate: () -> Unit,
+    onNudge: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -231,6 +232,7 @@ fun ChatChips(
             val short = if (pinned.length > 28) pinned.take(28) + "…" else pinned
             Chip("📌 $short$more", isStrong = true, onClick = onPinned)
         }
+        if (onNudge != null) Chip("👋 Bökés", isStrong = true, onClick = onNudge)
         Chip("Képek", onClick = onImages)
         Chip("Keresés", onClick = onSearch)
         Chip("Dátum", onClick = onDate)

@@ -1,6 +1,5 @@
 package hu.csalad.messenger.ui
 
-import androidx.compose.foundation.layout.navigationBarsPadding
 import hu.csalad.messenger.data.savedChatId
 import hu.csalad.messenger.data.directChatId
 import hu.csalad.messenger.data.FAMILY_CHAT
@@ -178,15 +177,12 @@ private fun Home(
     }
 
     when (val current = screen) {
-        LIST -> Box(Modifier.fillMaxSize()) {
-            ChatListScreen(
-                me = me,
-                members = members,
-                onOpen = { screen = it },
-                onSettings = { screen = SETTINGS }
-            )
-            SosButton(Modifier.align(Alignment.BottomEnd).navigationBarsPadding())
-        }
+        LIST -> ChatListScreen(
+            me = me,
+            members = members,
+            onOpen = { screen = it },
+            onSettings = { screen = SETTINGS }
+        )
 
         SETTINGS -> SettingsScreen(
             me = me,

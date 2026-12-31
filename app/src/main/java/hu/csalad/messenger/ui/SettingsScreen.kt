@@ -137,6 +137,7 @@ fun SettingsScreen(
             },
             SettingsEntry("Értesítések és hívás", "Csengőhang, Ne zavarj, akkumulátor", "🔔", 0xFFE5322D, SettingsGroup.ALERT) {
                 AlertSettings()
+                RingtoneSettings(members, me)
                 VibrationSettings(members.filter { it.uid != me })
             },
             SettingsEntry("Tárhely", "Mennyi fogyott, régi fájlok törlése", "💾", 0xFF5A5D70, SettingsGroup.DATA) {

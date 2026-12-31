@@ -1,3 +1,4 @@
+- Családtagonkénti csengőhang és üzenethang 40 beépített hanggal vagy saját zenével, bökés, az SOS gomb a köszönés mellett
 - SOS gomb, telefon megkeresése, „Szólj, ha elérhető” a nem fogadott hívás után
 - Küldés visszavonása, dátumra ugrás, hívható telefonszámok, visszahívás gomb, gyors válasz elutasításkor, hanghívásból videó
 - Videó, fájl és album mentése, automatikus képmentés, több üzenet kijelölése, képmásolás, HD küldés, kapott kép háttérnek, dupla koppintásos nagyítás

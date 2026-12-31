@@ -106,9 +106,19 @@ object Notifier {
                 style.setConversationTitle("Család").setGroupConversation(true)
             }
             val shortcutId = conversation(context, chat.id, person)
+            val sound = Sounds.messageFor(context, chat.lastSender)
+            if (sound != null && !AlertPrefs.isQuietNow(context)) {
+                val key = if (Sounds.message(context, chat.lastSender) != null) chat.lastSender
+                else Sounds.EVERYONE
+                Ringer.notice(context.applicationContext, sound, key)
+            }
             manager.notify(
                 chat.id, 0,
-                NotificationCompat.Builder(context, channelFor(context, chat.lastSender))
+                NotificationCompat.Builder(
+                    context,
+                    if (sound == null) channelFor(context, chat.lastSender)
+                    else silentChannel(context, chat.lastSender)
+                )
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(if (chat.id == FAMILY_CHAT) "$sender · Család" else sender)
                     .setContentText(chat.lastText)
@@ -153,6 +163,20 @@ object Notifier {
                 }
             )
         }
+        return id
+    }
+
+    /** Saját üzenethangnál a csatorna néma, de a beállított rezgés megmarad. */
+    private fun silentChannel(context: Context, sender: String): String {
+        val vibe = Options.vibe(sender)
+        val id = "sajat_uzenet_${vibe.name}"
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(id, "Üzenetek saját hanggal", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(vibe != Vibe.NONE)
+                vibe.pattern?.let { if (vibe != Vibe.NONE) vibrationPattern = it }
+            }
+        )
         return id
     }
 
