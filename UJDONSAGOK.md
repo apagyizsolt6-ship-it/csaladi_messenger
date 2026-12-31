@@ -1,3 +1,4 @@
+- Kép mentése a telefonra: a nagyban megnyitott képen vagy hosszú nyomásra
 - Bejövő hívás értesítése: a hívó profilképe, piros Elutasítás és zöld Fogadás gomb
 - „Kinek fontos?” a közös csevegésben: 📌 gombbal névre szóló, sürgős vagy határidős kérés, válaszgombok, „Kész” jelzés, emlékeztető és „Hol vagy?” (új Firebase-szabály kell)
 - A család létrehozója egyszerre törölheti a közös beszélgetést (Beállítások → Család; új Firebase-szabály kell).

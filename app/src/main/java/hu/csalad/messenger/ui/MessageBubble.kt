@@ -698,6 +698,20 @@ fun FullImage(chatId: String, messageId: String, onDismiss: () -> Unit) {
                 )
                 is ImageState.Failed -> Text(state.message, color = Color.White)
             }
+            val context = LocalContext.current
+            Text(
+                "💾 Mentés",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xCC333333))
+                    .clickable { saveImage(context, chatId, messageId) }
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+            )
         }
     }
 }
@@ -717,6 +731,7 @@ fun MessageActions(
     onPin: () -> Unit,
     seen: List<String> = emptyList(),
     onSaveSticker: (() -> Unit)? = null,
+    onSaveImage: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onForward: () -> Unit
 ) {
@@ -762,6 +777,7 @@ fun MessageActions(
                 Text("👁 $it", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             if (onSaveSticker != null) MenuRow("Mentés a matricáim közé", onSaveSticker)
+            if (onSaveImage != null) MenuRow("💾 Kép mentése a telefonra", onSaveImage)
             MenuRow("Válasz", onReply)
             if (onShare != null) MenuRow("Megosztás más appba", onShare)
             MenuRow("Továbbítás", onForward)

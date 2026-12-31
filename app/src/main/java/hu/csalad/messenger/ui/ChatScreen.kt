@@ -732,6 +732,10 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 selected = null
                 launchTask { shareOut(context, chatId, message) }
             }) else null,
+            onSaveImage = if (message.kind != Kind.IMAGE || message.isSticker) null else ({
+                saveImage(context, chatId, message.id)
+                selected = null
+            }),
             isPinned = message.id in pins,
             onPin = {
                 Repo.setPinned(chatId, message.id, message.id !in pins, ::toast)
