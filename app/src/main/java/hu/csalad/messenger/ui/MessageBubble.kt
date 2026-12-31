@@ -1,5 +1,8 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsets
 import hu.csalad.messenger.data.missedCall
 import hu.csalad.messenger.data.phoneNumbers
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -683,9 +686,12 @@ private fun VoiceRow(
 fun FullImage(chatId: String, messageId: String, onDismiss: () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    // A sávok méretét a párbeszédablakon kívül kell kiolvasni, belül nem mindig jön meg
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    val bottomSpace = bars.calculateTopPadding() + bars.calculateBottomPadding()
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(
             modifier = Modifier
@@ -730,8 +736,7 @@ fun FullImage(chatId: String, messageId: String, onDismiss: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 56.dp)
+                    .padding(bottom = bottomSpace + 48.dp)
                     .clip(CircleShape)
                     .background(Color(0xCC333333))
                     .clickable { saveImage(context, chatId, messageId) }

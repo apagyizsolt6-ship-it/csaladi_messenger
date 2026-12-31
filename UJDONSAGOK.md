@@ -1,3 +1,4 @@
+- A teljes képes nézet Mentés gombja feljebb került
 - Családi (csoportos) hang- és videóhívás legfeljebb 4 főre
 - Családtagonkénti csengőhang és üzenethang 40 beépített hanggal vagy saját zenével, bökés, az SOS gomb a köszönés mellett
 - SOS gomb, telefon megkeresése, „Szólj, ha elérhető” a nem fogadott hívás után
