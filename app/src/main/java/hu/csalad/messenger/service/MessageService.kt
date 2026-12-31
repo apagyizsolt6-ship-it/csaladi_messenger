@@ -162,7 +162,7 @@ class CheckWorker(context: Context, params: WorkerParameters) :
             try {
                 val chats = Repo.fetchChats(me)
                 HomeBadge.refresh(context, me, chats)
-                Alerts.handle(context, me, chats, members)
+                Alerts.handle(context, me, chats, Repo.membersFlow().first())
                 AutoSave.handle(context, me, chats)
                 Requests.handle(
                     context, me,
