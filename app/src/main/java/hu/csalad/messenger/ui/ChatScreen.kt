@@ -232,6 +232,9 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             limit += 200
         } else if (messages.size < limit && latest != null) {
             jumpTo = null
+        } else if (messages.size >= limit) {
+            jumpTo = null
+            Toast.makeText(context, "Ez az üzenet túl régi, idáig nem lehet visszaugrani.", Toast.LENGTH_LONG).show()
         }
     }
     LaunchedEffect(highlighted) {
@@ -278,6 +281,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     // Több üzenet kijelölése
     var picked by remember(chatId) { mutableStateOf<Set<String>>(emptySet()) }
     var isDeletingPicked by remember(chatId) { mutableStateOf(false) }
+    var isPickingDate by remember(chatId) { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
@@ -398,7 +402,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                         if (pinned.size == 1) jumpTo = pinned.first().id else showPins = true
                     },
                     onImages = { showImages = true },
-                    onSearch = { pool = null; query = "" }
+                    onSearch = { pool = null; query = "" },
+                    onDate = { isPickingDate = true }
                 )
             }
             val urgent = messages.firstOrNull {
@@ -513,6 +518,11 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                                 .mapNotNull { names[it] },
                             onAlbumOpen = { openImage = it },
                             onAlbumLongPress = { selected = it },
+                            onCallBack = other?.let { uid ->
+                                { isVideo: Boolean ->
+                                    context.startActivity(Calls.intent(context, uid, title, isVideo))
+                                }
+                            },
                             readers = (album?.flatMap { heads[it.id].orEmpty() } ?: heads[message.id].orEmpty())
                                 .mapNotNull { uid -> members.firstOrNull { it.uid == uid } },
                             player = player,
@@ -607,6 +617,13 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 )
             }
             ScheduledBanner(chatId)
+            UndoSend(chatId, me, messages) { ids ->
+                ids.forEach { message ->
+                    Repo.deleteMessage(
+                        context, chatId, message, isLast = message.id == newestId, onError = ::toast
+                    )
+                }
+            }
             if (picked.isNotEmpty()) {
                 val chosen = messages.filter { it.id in picked }.sortedBy { it.createdAt }
                 SelectionBar(
@@ -878,6 +895,15 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                     }
                 }
                 toast("Továbbítva")
+            }
+        }
+    }
+    if (isPickingDate) {
+        DateJump(onDismiss = { isPickingDate = false }) { dayStart ->
+            isPickingDate = false
+            launchTask {
+                val found = Repo.firstMessageSince(chatId, dayStart)
+                if (found == null) toast("Ezen a napon és azóta nincs üzenet.") else jumpTo = found
             }
         }
     }

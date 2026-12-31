@@ -1,3 +1,4 @@
+- Küldés visszavonása, dátumra ugrás, hívható telefonszámok, visszahívás gomb, gyors válasz elutasításkor, hanghívásból videó
 - Videó, fájl és album mentése, automatikus képmentés, több üzenet kijelölése, képmásolás, HD küldés, kapott kép háttérnek, dupla koppintásos nagyítás
 - Kép mentése a telefonra: a nagyban megnyitott képen vagy hosszú nyomásra
 - Bejövő hívás értesítése: a hívó profilképe, piros Elutasítás és zöld Fogadás gomb

@@ -286,6 +286,15 @@ object Repo {
             .get().await()
             .documents.map { it.toMessage() }
 
+    /** Az adott időpont utáni első üzenet azonosítója. */
+    suspend fun firstMessageSince(chatId: String, millis: Long): String? =
+        messagesCol(chatId)
+            .whereGreaterThanOrEqualTo("createdAt", Timestamp(Date(millis)))
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(1)
+            .get().await()
+            .documents.firstOrNull()?.id
+
     fun editMessage(
         chatId: String,
         messageId: String,

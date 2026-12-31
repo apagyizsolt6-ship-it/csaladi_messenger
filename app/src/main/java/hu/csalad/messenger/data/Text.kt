@@ -36,3 +36,21 @@ fun pinHash(pin: String, salt: String): String =
     MessageDigest.getInstance("SHA-256")
         .digest("$salt:$pin".toByteArray())
         .joinToString("") { "%02x".format(it) }
+
+private val PHONE_LIKE = Regex("\\+?[0-9][0-9 ()/-]{5,}[0-9]")
+private val SHORT_MOBILE = Regex("^(20|30|31|50|70)[ /-].*")
+
+/** A szövegben lévő telefonszámok helye; a dátumok és összegek nem számítanak annak. */
+fun phoneNumbers(text: String): List<IntRange> = PHONE_LIKE.findAll(text).filter { match ->
+    val value = match.value
+    value.count { it.isDigit() } in 9..15 &&
+        (value.startsWith("+") || value.startsWith("06") || value.startsWith("00") ||
+            SHORT_MOBILE.matches(value))
+}.map { it.range }.toList()
+
+/** Nem fogadott hívás bejegyzése: igaz, ha videóhívás volt; null, ha nem az. */
+fun missedCall(text: String): Boolean? = when (text) {
+    "📞 Nem fogadott hívás" -> false
+    "📹 Nem fogadott videóhívás" -> true
+    else -> null
+}

@@ -216,7 +216,8 @@ fun ChatChips(
     morePinned: Int,
     onPinned: () -> Unit,
     onImages: () -> Unit,
-    onSearch: () -> Unit
+    onSearch: () -> Unit,
+    onDate: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -232,6 +233,7 @@ fun ChatChips(
         }
         Chip("Képek", onClick = onImages)
         Chip("Keresés", onClick = onSearch)
+        Chip("Dátum", onClick = onDate)
     }
 }
 

@@ -1,5 +1,7 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.missedCall
+import hu.csalad.messenger.data.phoneNumbers
 import androidx.compose.foundation.gestures.detectTapGestures
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableLongStateOf
@@ -141,7 +143,9 @@ fun MessageBubble(
     album: List<Message>? = null,
     onAlbumOpen: (Message) -> Unit = {},
     onAlbumLongPress: (Message) -> Unit = {},
-    requestView: RequestView? = null
+    requestView: RequestView? = null,
+    /** Visszahívás a nem fogadott hívásnál; a jelző igaz, ha videóhívás. */
+    onCallBack: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -315,14 +319,22 @@ fun MessageBubble(
                     }
                 }
                 when (message.kind) {
-                    Kind.TEXT -> Text(
-                        linked(message.text),
-                        color = foreground,
-                        fontSize = if (isBig) 46.sp else 15.sp,
-                        lineHeight = if (isBig) 56.sp else 20.sp,
-                        textDecoration = if (request?.isAllDone == true) TextDecoration.LineThrough else null,
-                        modifier = inset
-                    )
+                    Kind.TEXT -> {
+                        Text(
+                            linked(message.text),
+                            color = foreground,
+                            fontSize = if (isBig) 46.sp else 15.sp,
+                            lineHeight = if (isBig) 56.sp else 20.sp,
+                            textDecoration = if (request?.isAllDone == true) TextDecoration.LineThrough else null,
+                            modifier = inset
+                        )
+                        val missed = missedCall(message.text)
+                        if (missed != null && !isMine && onCallBack != null) {
+                            TextButton(onClick = { onCallBack(missed) }) {
+                                Text("↩ Visszahívás", fontWeight = FontWeight.Bold, color = foreground)
+                            }
+                        }
+                    }
                     Kind.IMAGE -> if (message.isSticker) {
                         Sticker(chatId, message.id)
                     } else if (album != null) {
@@ -503,7 +515,6 @@ private fun VideoTile(message: Message) {
     }
 }
 
-private val PHONE = Regex("\\+?[0-9][0-9 ()/-]{5,}[0-9]")
 private val LINK = Regex("(https?://|www\\.)\\S+")
 
 /** A szövegben lévő webcímek koppinthatók lesznek. */
@@ -519,18 +530,16 @@ private fun linked(source: String): AnnotatedString = buildAnnotatedString {
         }
         addStyle(style, span.start, span.end)
     }
-    // Elküldött névjegy: a telefonszám koppintásra hívható
-    if (text.startsWith("👤 ")) {
-        PHONE.findAll(text).forEach { match ->
-            addLink(
-                LinkAnnotation.Url(
-                    "tel:" + match.value.filter { it.isDigit() || it == '+' },
-                    TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
-                ),
-                match.range.first,
-                match.range.last + 1
-            )
-        }
+    // A telefonszám koppintásra hívható
+    phoneNumbers(text).forEach { range ->
+        addLink(
+            LinkAnnotation.Url(
+                "tel:" + text.substring(range).filter { it.isDigit() || it == '+' },
+                TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
+            ),
+            range.first,
+            range.last + 1
+        )
     }
     LINK.findAll(text).forEach { match ->
         val address = match.value.trimEnd('.', ',', ')', '!', '?')

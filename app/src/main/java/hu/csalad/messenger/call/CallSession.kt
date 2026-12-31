@@ -1,5 +1,7 @@
 package hu.csalad.messenger.call
 
+import org.webrtc.VideoFrame
+import org.webrtc.MediaStreamTrack
 import hu.csalad.messenger.data.callRecord
 import android.media.ToneGenerator
 import android.content.Context
@@ -62,6 +64,9 @@ class CallSession(
     var isCameraOn by mutableStateOf(isVideo)
         private set
     var localVideo by mutableStateOf<VideoTrack?>(null)
+        private set
+    /** Videóhívás-e már: eleve annak indult, vagy közben valamelyikük bekapcsolta a kameráját. */
+    var hasVideo by mutableStateOf(isVideo)
         private set
     var remoteVideo by mutableStateOf<VideoTrack?>(null)
         private set
@@ -198,6 +203,8 @@ class CallSession(
         try {
             val pc = prepare()
             setRemote(SessionDescription(SessionDescription.Type.OFFER, offer)) {
+                // Hanghívásban is legyen kétirányú a kép helye, hogy később be lehessen kapcsolni
+                if (!isVideo) videoSlot()?.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
                 pc.createAnswer(observer(onCreated = { answer ->
                     pc.setLocalDescription(observer(), answer)
                     Signaling.answer(callee, answer.description)
@@ -241,24 +248,56 @@ class CallSession(
         val microphone = created.createAudioTrack("hang", created.createAudioSource(MediaConstraints()))
         audioTrack = microphone
         pc.addTrack(microphone, listOf("csalad"))
-        if (isVideo) startCamera(created, pc)
+        if (isVideo) {
+            startCamera(created)?.let { pc.addTrack(it, listOf("csalad")) }
+        } else if (!isIncoming) {
+            pc.addTransceiver(
+                MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
+                RtpTransceiver.RtpTransceiverInit(
+                    RtpTransceiver.RtpTransceiverDirection.SEND_RECV, listOf("csalad")
+                )
+            )
+        }
         return pc
     }
 
-    private fun startCamera(factory: PeerConnectionFactory, pc: PeerConnection) {
+    private fun videoSlot(): RtpTransceiver? = connection?.transceivers
+        ?.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }
+
+    /** Hanghívás közben a saját kamera bekapcsolása. A kameraengedélynek már meg kell lennie. */
+    fun startVideo() {
+        worker.post {
+            if (phase != Phase.CONNECTED || localVideo != null) return@post
+            val made = factory ?: return@post
+            val slot = videoSlot() ?: return@post
+            val track = runCatching { startCamera(made) }.getOrNull() ?: return@post
+            slot.sender.setTrack(track, false)
+            isCameraOn = true
+            showVideo()
+        }
+    }
+
+    private fun showVideo() {
+        if (hasVideo) return
+        hasVideo = true
+        isSpeaker = true
+        applySpeaker()
+    }
+
+    private fun startCamera(factory: PeerConnectionFactory): VideoTrack? {
         val cameras = Camera2Enumerator(context)
         val name = cameras.deviceNames.firstOrNull { cameras.isFrontFacing(it) }
-            ?: cameras.deviceNames.firstOrNull() ?: return
+            ?: cameras.deviceNames.firstOrNull() ?: return null
         val camera = cameras.createCapturer(name, null)
         val helper = SurfaceTextureHelper.create("kamera", egl.eglBaseContext)
         val source = factory.createVideoSource(false)
         camera.initialize(helper, context, source.capturerObserver)
         camera.startCapture(960, 540, 30)
         val track = factory.createVideoTrack("kep", source)
-        pc.addTrack(track, listOf("csalad"))
         capturer = camera
         textureHelper = helper
         localVideo = track
+        return track
     }
 
     private val peerObserver = object : PeerConnection.Observer {
@@ -270,7 +309,26 @@ class CallSession(
 
         override fun onTrack(transceiver: RtpTransceiver) {
             val track = transceiver.receiver.track() as? VideoTrack ?: return
-            worker.post { if (phase != Phase.FINISHED) remoteVideo = track }
+            worker.post {
+                if (phase == Phase.FINISHED) return@post
+                if (isVideo) {
+                    remoteVideo = track
+                    return@post
+                }
+                // Hanghívásnál csak akkor mutatjuk, ha a másik tényleg küld képet
+                track.addSink(object : VideoSink {
+                    private var isSeen = false
+                    override fun onFrame(frame: VideoFrame?) {
+                        if (isSeen) return
+                        isSeen = true
+                        worker.post {
+                            if (phase == Phase.FINISHED) return@post
+                            remoteVideo = track
+                            showVideo()
+                        }
+                    }
+                })
+            }
         }
 
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {

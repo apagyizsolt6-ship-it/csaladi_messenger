@@ -1,5 +1,6 @@
 package hu.csalad.messenger.call
 
+import androidx.compose.material3.Surface
 import android.util.Rational
 import android.app.PictureInPictureParams
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -96,6 +97,11 @@ class CallActivity : ComponentActivity() {
         }
     }
 
+    private val camera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val active = session
+        if (granted && active != null) turnOnCamera(active)
+    }
+
     /** Kis ablakban csak a videó látszik, gombok nélkül. */
     var isSmall by mutableStateOf(false)
         private set
@@ -103,7 +109,7 @@ class CallActivity : ComponentActivity() {
     /** Folyó videóhívást kis ablakba teszi; hamis, ha nem lehet. */
     private fun minimize(): Boolean {
         val active = session ?: return false
-        if (!active.isVideo || active.phase == Phase.INCOMING || active.phase == Phase.FINISHED) return false
+        if (!active.hasVideo || active.phase == Phase.INCOMING || active.phase == Phase.FINISHED) return false
         return runCatching {
             enterPictureInPictureMode(
                 PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()
@@ -210,6 +216,16 @@ class CallActivity : ComponentActivity() {
         action()
     }
 
+    /** Hanghívásból videó: kameraengedély kell hozzá. */
+    fun turnOnCamera(active: CallSession) {
+        if (hasPermissions(true)) {
+            CallService.start(this, true)
+            active.startVideo()
+        } else {
+            camera.launch(Manifest.permission.CAMERA)
+        }
+    }
+
     private fun needed(isVideo: Boolean) =
         if (isVideo) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
         else arrayOf(Manifest.permission.RECORD_AUDIO)
@@ -235,7 +251,7 @@ class CallActivity : ComponentActivity() {
             .apply { acquire(3 * 60 * 60 * 1000L) }
     }
 
-    private fun releaseProximity() {
+    fun releaseProximity() {
         proximity?.let { if (it.isHeld) it.release() }
         proximity = null
     }
@@ -290,6 +306,10 @@ private fun CallActivity.CallScreen(
     val membersFlow = remember { Repo.membersFlow() }
     val members by membersFlow.collectAsState(emptyList())
     val photo = members.firstOrNull { it.uid == session.peer }?.photo
+    // Videónál nem kell elsötétülnie a képernyőnek a fülnél
+    LaunchedEffect(session.hasVideo) {
+        if (session.hasVideo) releaseProximity()
+    }
     val remote = session.remoteVideo
     val local = session.localVideo
 
@@ -326,10 +346,16 @@ private fun CallActivity.CallScreen(
                 }
             }
             when (session.phase) {
-                Phase.INCOMING -> SwipeAnswer(
-                    onAnswer = onAccept,
-                    onDecline = { session.hangUp() }
-                )
+                Phase.INCOMING -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    QuickDecline { text ->
+                        Repo.uid?.let { Repo.sendText(directChatId(it, session.peer), text) {} }
+                        session.hangUp()
+                    }
+                    SwipeAnswer(
+                        onAnswer = onAccept,
+                        onDecline = { session.hangUp() }
+                    )
+                }
                 Phase.FINISHED -> Unit
                 else -> Column(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -351,12 +377,14 @@ private fun CallActivity.CallScreen(
                             "Kihangosítás", if (session.isSpeaker) off else on
                         ) { session.toggleSpeaker() }
                         RoundButton(Icons.AutoMirrored.Outlined.Chat, "Üzenet", on) { onMessage() }
-                        if (session.isVideo) {
+                        if (session.isVideo || session.phase == Phase.CONNECTED) {
+                            val isSending = local != null && session.isCameraOn
                             RoundButton(
-                                if (session.isCameraOn) Icons.Outlined.Videocam
-                                else Icons.Outlined.VideocamOff,
-                                "Kamera", if (session.isCameraOn) on else off
-                            ) { session.toggleCamera() }
+                                if (isSending) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff,
+                                "Kamera", if (isSending) on else off
+                            ) { if (local == null) turnOnCamera(session) else session.toggleCamera() }
+                        }
+                        if (local != null) {
                             RoundButton(Icons.Outlined.Cameraswitch, "Kameraváltás", on) {
                                 session.switchCamera()
                             }
@@ -364,6 +392,22 @@ private fun CallActivity.CallScreen(
                     }
                     SwipeHangUp { session.hangUp() }
                 }
+            }
+        }
+    }
+}
+
+/** Elutasítás egy gyors üzenettel. */
+@Composable
+private fun QuickDecline(onPick: (String) -> Unit) {
+    Column(
+        modifier = Modifier.padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf("Most nem jó, visszahívlak", "Úton vagyok", "Írj inkább üzenetet").forEach { text ->
+            Surface(onClick = { onPick(text) }, shape = CircleShape, color = Color(0x33FFFFFF)) {
+                Text(text, color = Color.White, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
     }
