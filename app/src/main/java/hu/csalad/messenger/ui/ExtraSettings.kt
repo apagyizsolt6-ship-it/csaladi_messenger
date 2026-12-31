@@ -75,6 +75,8 @@ fun TypingSettings() {
     val context = LocalContext.current
     Toggle("Enter küldi az üzenetet", Options.enterSends) { Options.setEnterSends(context, it) }
     Toggle("A magában álló emoji nagy", Options.bigEmoji) { Options.setBigEmoji(context, it) }
+    Toggle("HD képküldés (szebb, de több helyet foglal)", Options.hdImages) { Options.setHdImages(context, it) }
+    Toggle("Kapott képek automatikus mentése", Options.autoSave) { Options.setAutoSave(context, it) }
     Toggle("Mondat eleje nagybetűvel", Options.capitalize) { Options.setCapitalize(context, it) }
     Toggle("„Éppen ír” jelzés küldése", Options.sendTyping) { Options.setSendTyping(context, it) }
 

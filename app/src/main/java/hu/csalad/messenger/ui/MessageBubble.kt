@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -674,7 +675,15 @@ fun FullImage(chatId: String, messageId: String, onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .clickable(onClick = onDismiss)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { onDismiss() },
+                        onDoubleTap = {
+                            scale = if (scale > 1f) 1f else 2.5f
+                            offset = Offset.Zero
+                        }
+                    )
+                }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         scale = (scale * zoom).coerceIn(1f, 5f)
@@ -731,7 +740,11 @@ fun MessageActions(
     onPin: () -> Unit,
     seen: List<String> = emptyList(),
     onSaveSticker: (() -> Unit)? = null,
-    onSaveImage: (() -> Unit)? = null,
+    onSave: (() -> Unit)? = null,
+    onSaveAlbum: (() -> Unit)? = null,
+    onCopyImage: (() -> Unit)? = null,
+    onWallpaper: (() -> Unit)? = null,
+    onSelect: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onForward: () -> Unit
 ) {
@@ -777,7 +790,11 @@ fun MessageActions(
                 Text("👁 $it", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             if (onSaveSticker != null) MenuRow("Mentés a matricáim közé", onSaveSticker)
-            if (onSaveImage != null) MenuRow("💾 Kép mentése a telefonra", onSaveImage)
+            if (onSave != null) MenuRow("💾 Mentés a telefonra", onSave)
+            if (onSaveAlbum != null) MenuRow("🗂 Egész album mentése", onSaveAlbum)
+            if (onCopyImage != null) MenuRow("Kép másolása", onCopyImage)
+            if (onWallpaper != null) MenuRow("Beállítás háttérképnek", onWallpaper)
+            if (onSelect != null) MenuRow("Több kijelölése", onSelect)
             MenuRow("Válasz", onReply)
             if (onShare != null) MenuRow("Megosztás más appba", onShare)
             MenuRow("Továbbítás", onForward)

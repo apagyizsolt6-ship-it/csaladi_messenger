@@ -1,3 +1,4 @@
+- Videó, fájl és album mentése, automatikus képmentés, több üzenet kijelölése, képmásolás, HD küldés, kapott kép háttérnek, dupla koppintásos nagyítás
 - Kép mentése a telefonra: a nagyban megnyitott képen vagy hosszú nyomásra
 - Bejövő hívás értesítése: a hívó profilképe, piros Elutasítás és zöld Fogadás gomb
 - „Kinek fontos?” a közös csevegésben: 📌 gombbal névre szóló, sürgős vagy határidős kérés, válaszgombok, „Kész” jelzés, emlékeztető és „Hol vagy?” (új Firebase-szabály kell)

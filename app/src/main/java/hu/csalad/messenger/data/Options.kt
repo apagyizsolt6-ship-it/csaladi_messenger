@@ -40,6 +40,12 @@ object Options {
         private set
     var autoClean by mutableStateOf(false)
         private set
+    var autoSave by mutableStateOf(false)
+        private set
+    var autoSaveSince = 0L
+        private set
+    var hdImages by mutableStateOf(false)
+        private set
     var settingsStyle by mutableStateOf(SettingsStyle.TILES)
         private set
     var homeStyle by mutableStateOf(HomeStyle.CLASSIC)
@@ -62,6 +68,9 @@ object Options {
         sendTyping = prefs.getBoolean("typing", true)
         theirColor = prefs.getLong("theirs", 0L).takeIf { it != 0L }
         autoClean = prefs.getBoolean("autoClean", false)
+        autoSave = prefs.getBoolean("autoSave", false)
+        autoSaveSince = prefs.getLong("autoSaveSince", 0L)
+        hdImages = prefs.getBoolean("hd", false)
         settingsStyle = SettingsStyle.entries
             .firstOrNull { it.name == prefs.getString("beallStilus", null) } ?: SettingsStyle.TILES
         homeStyle = HomeStyle.entries
@@ -84,6 +93,17 @@ object Options {
     fun setQuickReplies(context: Context, replies: List<String>) {
         quickReplies = replies.map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.take(20)
         prefs(context).edit().putString("replies", quickReplies.joinToString("\n")).apply()
+    }
+
+    fun setAutoSave(context: Context, value: Boolean) {
+        autoSave = value
+        autoSaveSince = System.currentTimeMillis()
+        prefs(context).edit().putBoolean("autoSave", value).putLong("autoSaveSince", autoSaveSince).apply()
+    }
+
+    fun setHdImages(context: Context, value: Boolean) {
+        hdImages = value
+        prefs(context).edit().putBoolean("hd", value).apply()
     }
 
     fun setEnterSends(context: Context, value: Boolean) {

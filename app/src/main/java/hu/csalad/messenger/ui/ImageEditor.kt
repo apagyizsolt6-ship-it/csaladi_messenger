@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.Options
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.foundation.layout.systemBars
@@ -87,7 +88,7 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
     var caption by remember(uri) { mutableStateOf("") }
     LaunchedEffect(uri) {
         try {
-            val bytes = Images.compress(context, uri)
+            val bytes = Images.compress(context, uri, Options.hdImages)
             original = bytes
             bitmap = Images.fromBytes(bytes)
         } catch (e: CancellationException) {
@@ -128,7 +129,7 @@ fun ImageEditor(uri: Uri, onDismiss: () -> Unit, onSend: (ByteArray) -> Unit) {
                         if (lines.isEmpty() && caption.isBlank() && untouched != null) {
                             onSend(untouched)
                         } else {
-                            onSend(Images.fit(render(source, lines, caption.trim())))
+                            onSend(Images.fit(render(source, lines, caption.trim()), Options.hdImages))
                         }
                     }
                 ) { Text("Küldés") }

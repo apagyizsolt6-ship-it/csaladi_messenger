@@ -274,7 +274,10 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
 
     var selected by remember { mutableStateOf<Message?>(null) }
     var showColors by remember { mutableStateOf(false) }
-    var forwarding by remember { mutableStateOf<Message?>(null) }
+    var forwarding by remember { mutableStateOf<List<Message>>(emptyList()) }
+    // Több üzenet kijelölése
+    var picked by remember(chatId) { mutableStateOf<Set<String>>(emptySet()) }
+    var isDeletingPicked by remember(chatId) { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var openImage by remember { mutableStateOf<Message?>(null) }
@@ -492,6 +495,8 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                                 }
                             }
                         }
+                        val ids = album?.map { it.id } ?: listOf(message.id)
+                        Box {
                         MessageBubble(
                             message = message,
                             chatId = chatId,
@@ -538,6 +543,21 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                                 }
                             )
                         )
+                        if (picked.isNotEmpty() && message.kind != Kind.DELETED) {
+                            val isPicked = message.id in picked
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        if (isPicked) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable {
+                                        picked = if (isPicked) picked - ids.toSet() else picked + ids
+                                    }
+                            )
+                        }
+                        }
                     }
                 }
             }
@@ -587,6 +607,50 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 )
             }
             ScheduledBanner(chatId)
+            if (picked.isNotEmpty()) {
+                val chosen = messages.filter { it.id in picked }.sortedBy { it.createdAt }
+                SelectionBar(
+                    count = chosen.size,
+                    onSave = {
+                        saveToPhone(context, chatId, chosen)
+                        picked = emptySet()
+                    },
+                    onForward = {
+                        forwarding = chosen
+                        picked = emptySet()
+                    },
+                    onDelete = { isDeletingPicked = true },
+                    onClose = { picked = emptySet() }
+                )
+                BackHandler { picked = emptySet() }
+                if (isDeletingPicked) {
+                    val own = chosen.filter { it.sender == me }
+                    AlertDialog(
+                        onDismissRequest = { isDeletingPicked = false },
+                        title = { Text("Törlés mindenkinél") },
+                        text = {
+                            Text(
+                                if (own.isEmpty()) "Csak a saját üzeneteidet törölheted."
+                                else "${own.size} saját üzenet törlődik mindenkinél. Nem vonható vissza."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(enabled = own.isNotEmpty(), onClick = {
+                                own.forEach {
+                                    Repo.deleteMessage(
+                                        context, chatId, it, isLast = it.id == newestId, onError = ::toast
+                                    )
+                                }
+                                isDeletingPicked = false
+                                picked = emptySet()
+                            }) { Text("Törlés", color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { isDeletingPicked = false }) { Text("Mégse") }
+                        }
+                    )
+                }
+            }
             val others = members.filter { it.uid != me }
             if (isTagging) {
                 BackHandler { isTagging = false }
@@ -711,7 +775,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 selected = null
             },
             onForward = {
-                forwarding = message
+                forwarding = listOf(message)
                 selected = null
             },
             seen = if (message.sender != me) emptyList() else
@@ -732,10 +796,29 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 selected = null
                 launchTask { shareOut(context, chatId, message) }
             }) else null,
-            onSaveImage = if (message.kind != Kind.IMAGE || message.isSticker) null else ({
-                saveImage(context, chatId, message.id)
+            onSave = if (!message.isSavable || message.isSticker) null else ({
+                saveToPhone(context, chatId, listOf(message))
                 selected = null
             }),
+            onSaveAlbum = albums(messages).values.firstOrNull { group -> group.any { it.id == message.id } }
+                ?.let { group ->
+                    ({
+                        saveToPhone(context, chatId, group)
+                        selected = null
+                    })
+                },
+            onCopyImage = if (message.kind != Kind.IMAGE || message.isSticker) null else ({
+                copyImage(context, chatId, message.id)
+                selected = null
+            }),
+            onWallpaper = if (message.kind != Kind.IMAGE || message.isSticker) null else ({
+                useAsWallpaper(context, chatId, message.id)
+                selected = null
+            }),
+            onSelect = {
+                picked = setOf(message.id)
+                selected = null
+            },
             isPinned = message.id in pins,
             onPin = {
                 Repo.setPinned(chatId, message.id, message.id !in pins, ::toast)
@@ -769,26 +852,29 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
             onDismiss = { showProfile = false }
         )
     }
-    forwarding?.let { message ->
+    if (forwarding.isNotEmpty()) {
         val targets = listOf(FAMILY_CHAT to "Család", savedChatId(me) to "🔖 Mentett üzenetek") +
             members.filter { it.uid != me }.map { directChatId(me, it.uid) to it.name }
-        ForwardDialog(targets.filter { it.first != chatId }, onDismiss = { forwarding = null }) { target ->
-            forwarding = null
+        ForwardDialog(targets.filter { it.first != chatId }, onDismiss = { forwarding = emptyList() }) { target ->
+            val chosen = forwarding
+            forwarding = emptyList()
             launchTask {
-                when (message.kind) {
-                    Kind.TEXT -> Repo.sendText(target, message.text, null, ::toast)
-                    Kind.LOCATION -> {
-                        val lat = message.lat
-                        val lng = message.lng
-                        if (lat != null && lng != null) Repo.sendLocation(target, lat, lng, ::toast)
-                    }
-                    Kind.IMAGE, Kind.AUDIO, Kind.FILE -> {
-                        val bytes = Repo.loadMedia(context, chatId, message.id, message.parts)
-                            .readBytes()
-                        Repo.sendMedia(
-                            context, target, message.kind, bytes, message.durationMs, ::toast,
-                            message.text
-                        )
+                for (message in chosen) {
+                    when (message.kind) {
+                        Kind.TEXT -> Repo.sendText(target, message.text, null, ::toast)
+                        Kind.LOCATION -> {
+                            val lat = message.lat
+                            val lng = message.lng
+                            if (lat != null && lng != null) Repo.sendLocation(target, lat, lng, ::toast)
+                        }
+                        Kind.IMAGE, Kind.AUDIO, Kind.FILE -> {
+                            val bytes = Repo.loadMedia(context, chatId, message.id, message.parts)
+                                .readBytes()
+                            Repo.sendMedia(
+                                context, target, message.kind, bytes, message.durationMs, ::toast,
+                                message.text
+                            )
+                        }
                     }
                 }
                 toast("Továbbítva")

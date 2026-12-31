@@ -18,14 +18,19 @@ object Images {
     private const val MAX_SIDE = 1600
     private const val MAX_BYTES = 400 * 1024
 
+    // Az egy dokumentumba még beleférő legnagyobb méret
+    private const val HD_SIDE = 2560
+    private const val HD_BYTES = CHUNK_BYTES
+
     /** Kicsinyít és tömörít, hogy a kép beleférjen egy ingyenes Firestore-dokumentumba. */
-    suspend fun compress(context: Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun compress(context: Context, uri: Uri, hd: Boolean = false): ByteArray = withContext(Dispatchers.IO) {
+        val side = if (hd) HD_SIDE else MAX_SIDE
         val source = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IOException("A kép nem olvasható.")
         val rotation = ExifInterface(source.inputStream()).rotationDegrees
-        var bitmap = decode(source, MAX_SIDE) ?: throw IOException("Ez a képformátum nem olvasható.")
+        var bitmap = decode(source, side) ?: throw IOException("Ez a képformátum nem olvasható.")
 
-        val scale = minOf(1f, MAX_SIDE.toFloat() / max(bitmap.width, bitmap.height))
+        val scale = minOf(1f, side.toFloat() / max(bitmap.width, bitmap.height))
         if (scale < 1f || rotation != 0) {
             val matrix = Matrix().apply {
                 postScale(scale, scale)
@@ -34,15 +39,15 @@ object Images {
             bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         }
 
-        fit(bitmap)
+        fit(bitmap, hd)
     }
 
     /** Addig tömörít és kicsinyít, amíg belefér a megengedett méretbe. */
-    fun fit(source: Bitmap): ByteArray {
+    fun fit(source: Bitmap, hd: Boolean = false): ByteArray {
         var bitmap = source
-        var quality = 82
+        var quality = if (hd) 92 else 82
         var result = jpeg(bitmap, quality)
-        while (result.size > MAX_BYTES) {
+        while (result.size > if (hd) HD_BYTES else MAX_BYTES) {
             if (quality > 50) {
                 quality -= 10
             } else {

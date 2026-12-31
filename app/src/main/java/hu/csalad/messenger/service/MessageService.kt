@@ -75,6 +75,7 @@ class MessageService : Service() {
                 }.collect { (chats, members) ->
                     Notifier.handle(this@MessageService, me, chats, members)
                     HomeBadge.refresh(this@MessageService, me, chats)
+                    launch { AutoSave.handle(this@MessageService, me, chats) }
                 }
             }
             requestJob?.cancel()
@@ -151,6 +152,7 @@ class CheckWorker(context: Context, params: WorkerParameters) :
             try {
                 val chats = Repo.fetchChats(me)
                 HomeBadge.refresh(context, me, chats)
+                AutoSave.handle(context, me, chats)
                 Requests.handle(
                     context, me,
                     Repo.recentMessages(FAMILY_CHAT, REQUEST_LIMIT),

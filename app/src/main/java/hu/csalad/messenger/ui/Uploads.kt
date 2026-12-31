@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.Options
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -98,7 +99,7 @@ object Uploads {
                             }
                         } else {
                             running[chatId] = Upload("kép$count", index * 100 / uris.size)
-                            val bytes = Images.compress(app, uri)
+                            val bytes = Images.compress(app, uri, Options.hdImages)
                             Repo.sendMedia(app, chatId, Kind.IMAGE, bytes, 0, ::toast)
                         }
                     } catch (e: CancellationException) {
