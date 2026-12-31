@@ -1,5 +1,7 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.foundation.layout.width
+import hu.csalad.messenger.call.GroupCalls
 import hu.csalad.messenger.data.parseCallRecord
 import hu.csalad.messenger.data.Kind
 import androidx.activity.compose.BackHandler
@@ -521,6 +523,14 @@ private fun TileHome(
                         modifier = Modifier.weight(1f)
                     )
                     if (family.chat.isUnreadFor(me)) NewBadge(unreadLabel(family.chat, me), onFill(), fillColor())
+                    val context = LocalContext.current
+                    Circle(Icons.Outlined.Call, "Családi hívás") {
+                        context.startActivity(GroupCalls.intent(context, false))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Circle(Icons.Outlined.Videocam, "Családi videóhívás") {
+                        context.startActivity(GroupCalls.intent(context, true))
+                    }
                 }
                 Text(
                     previewLine(family, me, names),

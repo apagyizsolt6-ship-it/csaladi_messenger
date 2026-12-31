@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.call.GroupCalls
 import hu.csalad.messenger.data.NUDGE_TEXT
 import hu.csalad.messenger.service.OnlineWatch
 import androidx.compose.material.icons.outlined.PushPin
@@ -366,8 +367,14 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 search = query,
                 onSearch = { query = it },
                 onBack = { if (query != null) query = null else onBack() },
-                onCall = other?.let { uid ->
-                    { isVideo: Boolean -> context.startActivity(Calls.intent(context, uid, title, isVideo)) }
+                onCall = when {
+                    other != null -> { isVideo: Boolean ->
+                        context.startActivity(Calls.intent(context, other, title, isVideo))
+                    }
+                    chatId == FAMILY_CHAT -> { isVideo: Boolean ->
+                        context.startActivity(GroupCalls.intent(context, isVideo))
+                    }
+                    else -> null
                 },
                 onColors = { showColors = true },
                 onProfile = { showProfile = true }

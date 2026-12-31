@@ -1,5 +1,7 @@
 package hu.csalad.messenger.service
 
+import hu.csalad.messenger.call.GroupSignaling
+import hu.csalad.messenger.call.GroupCalls
 import hu.csalad.messenger.data.FAMILY_CHAT
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -40,6 +42,7 @@ class MessageService : Service() {
     private var callJob: Job? = null
     private var requestJob: Job? = null
     private var onlineJob: Job? = null
+    private var groupJob: Job? = null
     private var watchedUid: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -96,6 +99,14 @@ class MessageService : Service() {
                     presence to members
                 }.collect { (presence, members) ->
                     OnlineWatch.handle(this@MessageService, me, presence, members)
+                }
+            }
+            groupJob?.cancel()
+            groupJob = scope.launch(Dispatchers.Main) {
+                combine(GroupSignaling.peersFlow(), Repo.membersFlow()) { peers, members ->
+                    peers to members
+                }.collect { (peers, members) ->
+                    GroupCalls.onRoom(this@MessageService, me, peers, members)
                 }
             }
             callJob?.cancel()

@@ -64,6 +64,16 @@
         </activity>
 
         <activity
+            android:name=".call.GroupCallActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=".groupcall"
+            android:turnScreenOn="true" />
+
+        <activity
             android:name=".call.CallActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:excludeFromRecents="true"

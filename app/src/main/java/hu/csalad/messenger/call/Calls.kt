@@ -100,7 +100,7 @@ object Calls {
             stopRinging(context)
             return
         }
-        if (call.callId == rungFor || session?.phase?.let { it != Phase.FINISHED } == true) return
+        if (call.callId == rungFor || session?.phase?.let { it != Phase.FINISHED } == true || GroupCalls.isRunning) return
         rungFor = call.callId
         if (!Notifier.canNotify(context)) return
 
@@ -189,9 +189,12 @@ class CallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val isVideo = intent?.getBooleanExtra(Calls.EXTRA_VIDEO, false) == true
+        val screen =
+            if (intent?.getBooleanExtra("csoport", false) == true) GroupCallActivity::class.java
+            else CallActivity::class.java
         val back = PendingIntent.getActivity(
             this, 13,
-            Intent(this, CallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(this, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(this, "kapcsolat")
@@ -222,12 +225,14 @@ class CallService : Service() {
         private var isForeground = false
         private var stopRequested = false
 
-        fun start(context: Context, isVideo: Boolean) {
+        fun start(context: Context, isVideo: Boolean, isGroup: Boolean = false) {
             stopRequested = false
             runCatching {
                 ContextCompat.startForegroundService(
                     context,
-                    Intent(context, CallService::class.java).putExtra(Calls.EXTRA_VIDEO, isVideo)
+                    Intent(context, CallService::class.java)
+                        .putExtra(Calls.EXTRA_VIDEO, isVideo)
+                        .putExtra("csoport", isGroup)
                 )
             }
         }
