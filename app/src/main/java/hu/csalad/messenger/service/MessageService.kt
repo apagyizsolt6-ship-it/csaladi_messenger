@@ -90,9 +90,9 @@ class MessageService : Service() {
             callJob?.cancel()
             callJob = scope.launch(Dispatchers.Main) {
                 combine(Signaling.incoming(me), Repo.membersFlow()) { call, members ->
-                    call to members.associate { it.uid to it.name }
-                }.collect { (call, names) ->
-                    Calls.onIncoming(this@MessageService, call, names)
+                    call to members
+                }.collect { (call, members) ->
+                    Calls.onIncoming(this@MessageService, call, members)
                 }
             }
         }

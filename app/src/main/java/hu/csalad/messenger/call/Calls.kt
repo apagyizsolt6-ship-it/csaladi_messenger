@@ -1,5 +1,8 @@
 package hu.csalad.messenger.call
 
+import hu.csalad.messenger.data.Member
+import hu.csalad.messenger.data.Images
+import android.widget.RemoteViews
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -88,7 +91,7 @@ object Calls {
 
     /** A háttérszolgáltatás hívja minden változásnál. */
     @SuppressLint("MissingPermission")
-    fun onIncoming(context: Context, call: CallDoc?, names: Map<String, String>) {
+    fun onIncoming(context: Context, call: CallDoc?, members: List<Member>) {
         if (call == null || !call.isRinging()) {
             stopRinging(context)
             return
@@ -97,7 +100,10 @@ object Calls {
         rungFor = call.callId
         if (!Notifier.canNotify(context)) return
 
-        val name = names[call.caller] ?: "Családtag"
+        val caller = members.firstOrNull { it.uid == call.caller }
+        val name = caller?.name ?: "Családtag"
+        val face = caller?.photo?.let(Images::fromBytes)?.let(Notifier::round)
+        val text = if (call.isVideo) "Bejövő videóhívás" else "Bejövő hívás"
         val screen = intent(context, call.caller, name, call.isVideo, call.callId, isIncoming = true)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val open = PendingIntent.getActivity(context, 10, screen, flags)
@@ -107,10 +113,24 @@ object Calls {
         val decline = PendingIntent.getBroadcast(
             context, 12, Intent(context, DeclineReceiver::class.java), flags
         )
+        // Saját elrendezés: így a hívó képe látszik, a gombok pedig pirosak és zöldek
+        fun view(layout: Int) = RemoteViews(context.packageName, layout).apply {
+            if (face != null) setImageViewBitmap(R.id.call_photo, face)
+            else setImageViewResource(R.id.call_photo, R.mipmap.ic_launcher)
+            setTextViewText(R.id.call_name, name)
+            setOnClickPendingIntent(R.id.call_decline, decline)
+            setOnClickPendingIntent(R.id.call_accept, accept)
+        }
+        val small = view(R.layout.call_small)
+        val big = view(R.layout.call_big).apply { setTextViewText(R.id.call_text, text) }
         val notification = NotificationCompat.Builder(context, channelId(AlertPrefs.ringtone(context)))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(name)
-            .setContentText(if (call.isVideo) "Bejövő videóhívás" else "Bejövő hívás")
+            .setContentText(text)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(small)
+            .setCustomHeadsUpContentView(big)
+            .setCustomBigContentView(big)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -118,8 +138,6 @@ object Calls {
             .setTimeoutAfter(45_000)
             .setContentIntent(open)
             .setFullScreenIntent(open, true)
-            .addAction(R.drawable.ic_notification, "Elutasítás", decline)
-            .addAction(R.drawable.ic_notification, "Fogadás", accept)
             .build()
         // Amíg nem reagál valaki, ismétlődjön a csengőhang
         notification.flags = notification.flags or android.app.Notification.FLAG_INSISTENT
