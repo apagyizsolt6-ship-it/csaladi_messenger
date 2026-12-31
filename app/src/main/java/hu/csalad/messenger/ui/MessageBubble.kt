@@ -145,7 +145,9 @@ fun MessageBubble(
     onAlbumLongPress: (Message) -> Unit = {},
     requestView: RequestView? = null,
     /** Visszahívás a nem fogadott hívásnál; a jelző igaz, ha videóhívás. */
-    onCallBack: ((Boolean) -> Unit)? = null
+    onCallBack: ((Boolean) -> Unit)? = null,
+    /** A saját, nem fogadott hívás után: szóljon, ha a másik elérhető. */
+    onRemindOnline: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -332,6 +334,11 @@ fun MessageBubble(
                         if (missed != null && !isMine && onCallBack != null) {
                             TextButton(onClick = { onCallBack(missed) }) {
                                 Text("↩ Visszahívás", fontWeight = FontWeight.Bold, color = foreground)
+                            }
+                        }
+                        if (missed != null && isMine && onRemindOnline != null) {
+                            TextButton(onClick = onRemindOnline) {
+                                Text("🔔 Szólj, ha elérhető", fontWeight = FontWeight.Bold, color = foreground)
                             }
                         }
                     }

@@ -39,6 +39,7 @@ class MessageService : Service() {
     private var job: Job? = null
     private var callJob: Job? = null
     private var requestJob: Job? = null
+    private var onlineJob: Job? = null
     private var watchedUid: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -74,6 +75,7 @@ class MessageService : Service() {
                     chats to members
                 }.collect { (chats, members) ->
                     Notifier.handle(this@MessageService, me, chats, members)
+                    Alerts.handle(this@MessageService, me, chats, members)
                     HomeBadge.refresh(this@MessageService, me, chats)
                     launch { AutoSave.handle(this@MessageService, me, chats) }
                 }
@@ -87,6 +89,14 @@ class MessageService : Service() {
                     .collect { (messages, members) ->
                         Requests.handle(this@MessageService, me, messages, members)
                     }
+            }
+            onlineJob?.cancel()
+            onlineJob = scope.launch {
+                combine(Repo.allPresenceFlow(), Repo.membersFlow()) { presence, members ->
+                    presence to members
+                }.collect { (presence, members) ->
+                    OnlineWatch.handle(this@MessageService, me, presence, members)
+                }
             }
             callJob?.cancel()
             callJob = scope.launch(Dispatchers.Main) {
@@ -152,6 +162,7 @@ class CheckWorker(context: Context, params: WorkerParameters) :
             try {
                 val chats = Repo.fetchChats(me)
                 HomeBadge.refresh(context, me, chats)
+                Alerts.handle(context, me, chats, members)
                 AutoSave.handle(context, me, chats)
                 Requests.handle(
                     context, me,

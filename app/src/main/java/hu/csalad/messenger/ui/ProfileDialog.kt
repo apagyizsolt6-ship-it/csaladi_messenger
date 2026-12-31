@@ -1,5 +1,12 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.data.directChatId
+import hu.csalad.messenger.data.FIND_TEXT
+import hu.csalad.messenger.data.Repo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +62,27 @@ fun ProfileDialog(
 ) {
     var showImages by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var isFinding by remember { mutableStateOf(false) }
+    if (isFinding) {
+        val context = LocalContext.current
+        AlertDialog(
+            onDismissRequest = { isFinding = false },
+            title = { Text("Telefon megkeresése") },
+            text = { Text("${member.name} telefonja egy percig hangosan csörög, akkor is, ha le van némítva.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    isFinding = false
+                    Repo.uid?.let { me ->
+                        Repo.sendText(directChatId(me, member.uid), FIND_TEXT, null) {
+                            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                        }
+                        Toast.makeText(context, "Csörgetés elküldve", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("Csörgesd meg") }
+            },
+            dismissButton = { TextButton(onClick = { isFinding = false }) { Text("Mégse") } }
+        )
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -87,6 +115,7 @@ fun ProfileDialog(
                 }
                 Entry("Átnevezés (becenév)") { renaming = true }
                 Entry("Közös képek") { showImages = true }
+                Entry("📢 Telefon megkeresése") { isFinding = true }
                 Entry("Háttér és színek", onColors)
             }
         }

@@ -1,5 +1,6 @@
 package hu.csalad.messenger.ui
 
+import hu.csalad.messenger.service.OnlineWatch
 import androidx.compose.material.icons.outlined.PushPin
 import hu.csalad.messenger.data.REQUEST_WINDOW_MS
 import hu.csalad.messenger.data.Request
@@ -518,6 +519,12 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                                 .mapNotNull { names[it] },
                             onAlbumOpen = { openImage = it },
                             onAlbumLongPress = { selected = it },
+                            onRemindOnline = other?.let { uid ->
+                                {
+                                    OnlineWatch.add(context, uid)
+                                    toast("Szólok, amint elérhető (24 órán belül).")
+                                }
+                            },
                             onCallBack = other?.let { uid ->
                                 { isVideo: Boolean ->
                                     context.startActivity(Calls.intent(context, uid, title, isVideo))
