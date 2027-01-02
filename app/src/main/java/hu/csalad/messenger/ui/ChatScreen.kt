@@ -1,5 +1,9 @@
 package hu.csalad.messenger.ui
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import android.view.WindowManager
+import android.content.ContextWrapper
+import android.app.Activity
 import kotlinx.coroutines.awaitCancellation
 import hu.csalad.messenger.data.Typed
 import hu.csalad.messenger.data.KeyboardStyle
@@ -1026,9 +1030,28 @@ private fun Composer(
     var isFocused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val taps = remember { MutableInteractionSource() }
+    // Ez az ablakjelző biztosan távol tartja a telefon billentyűzetét
+    val window = remember(context) {
+        generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>().firstOrNull()?.window
+    }
+    val softwareKeyboard = LocalSoftwareKeyboardController.current
+    fun blockSystemKeyboard(block: Boolean) {
+        if (block) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            softwareKeyboard?.hide()
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        }
+    }
+    DisposableEffect(ownKeyboard) {
+        blockSystemKeyboard(ownKeyboard && isFocused)
+        onDispose { blockSystemKeyboard(false) }
+    }
     LaunchedEffect(taps, ownKeyboard) {
         taps.interactions.collect {
             if (it is PressInteraction.Release && ownKeyboard) {
+                blockSystemKeyboard(true)
                 isKeyboardOpen = true
                 isMenuOpen = false
             }
@@ -1349,7 +1372,10 @@ private fun Composer(
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent
                     ),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { isFocused = it.isFocused }
+                    modifier = Modifier.fillMaxWidth().onFocusChanged {
+                        isFocused = it.isFocused
+                        blockSystemKeyboard(ownKeyboard && it.isFocused)
+                    }
                 )
             }
             }

@@ -202,9 +202,10 @@ fun ChatKeyboard(typed: Typed, onTyped: (Typed) -> Unit, actions: KeyboardAction
 
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             KeyBox(
-                if (isLocked || Options.onlyCapitals) "⇪" else "⇧",
+                if (isLocked || Options.onlyCapitals) "ABC🔒" else "⇧",
                 if (upper) colors.accent else colors.special,
-                if (upper) colors.onAccent else colors.text, height, size.font,
+                if (upper) colors.onAccent else colors.text, height,
+                if (isLocked || Options.onlyCapitals) 13 else size.font,
                 weight = 1.4f,
                 onTap = {
                     feedback()
@@ -213,7 +214,7 @@ fun ChatKeyboard(typed: Typed, onTyped: (Typed) -> Unit, actions: KeyboardAction
                     if (isLocked) {
                         isLocked = false
                         shift = false
-                    } else if (now - shiftTapped < 400) {
+                    } else if (now - shiftTapped < 800) {
                         isLocked = true
                     } else {
                         shift = !upper
