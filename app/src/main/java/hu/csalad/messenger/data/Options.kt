@@ -19,6 +19,14 @@ enum class SettingsStyle(val label: String) {
     TILES("Csempék"), CARDS("Kártyák"), GLASS("Üveg"), MIXED("Kevert")
 }
 
+enum class KeyboardStyle(val label: String) {
+    SYSTEM("A telefoné"), CLEAN("1 · Letisztult"), GALAXY("2 · Galaxis")
+}
+
+enum class KeySize(val label: String, val height: Int, val font: Int) {
+    SMALL("Kicsi", 38, 16), NORMAL("Közepes", 44, 19), LARGE("Nagy", 52, 24)
+}
+
 enum class HomeStyle(val label: String) {
     CLASSIC("Eredeti"), GRADIENT("A · Színátmenet"), TILES("B · Csempék")
 }
@@ -50,6 +58,21 @@ object Options {
         private set
     var homeStyle by mutableStateOf(HomeStyle.CLASSIC)
         private set
+    var keyboard by mutableStateOf(KeyboardStyle.SYSTEM)
+        private set
+    var keySize by mutableStateOf(KeySize.NORMAL)
+        private set
+    var keySound by mutableStateOf(false)
+        private set
+    var keyVibrate by mutableStateOf(true)
+        private set
+    var onlyCapitals by mutableStateOf(false)
+        private set
+    var recentEmojis by mutableStateOf(listOf("❤️", "😂", "🙂", "😘", "👍", "🙏", "😍", "🎉"))
+        private set
+    /** A saját szóajánláshoz: melyik szót hányszor küldted el. */
+    var wordCounts by mutableStateOf(Keys.COMMON.associateWith { 1 })
+        private set
     private val mutes = mutableStateMapOf<String, Long>()
     private val theirChatColors = mutableStateMapOf<String, Long>()
     private val chatColors = mutableStateMapOf<String, ColorChoice>()
@@ -75,6 +98,21 @@ object Options {
             .firstOrNull { it.name == prefs.getString("beallStilus", null) } ?: SettingsStyle.TILES
         homeStyle = HomeStyle.entries
             .firstOrNull { it.name == prefs.getString("kezdoStilus", null) } ?: HomeStyle.CLASSIC
+        keyboard = KeyboardStyle.entries
+            .firstOrNull { it.name == prefs.getString("bill", null) } ?: KeyboardStyle.SYSTEM
+        keySize = KeySize.entries
+            .firstOrNull { it.name == prefs.getString("billMeret", null) } ?: KeySize.NORMAL
+        keySound = prefs.getBoolean("billHang", false)
+        keyVibrate = prefs.getBoolean("billRezges", true)
+        onlyCapitals = prefs.getBoolean("billNagy", false)
+        prefs.getString("emojik", null)?.let { recentEmojis = it.split(" ").filter(String::isNotEmpty) }
+        prefs.getString("szavak", null)?.let { saved ->
+            val learned = saved.split("\n").mapNotNull { line ->
+                val count = line.substringAfter(' ', "").toIntOrNull() ?: return@mapNotNull null
+                line.substringBefore(' ') to count
+            }
+            wordCounts = Keys.COMMON.associateWith { 1 } + learned
+        }
         for ((key, value) in prefs.all) {
             if (value is Long && key.startsWith("mute_")) mutes[key.removePrefix("mute_")] = value
             if (value is Long && key.startsWith("theirs_")) {
@@ -124,6 +162,48 @@ object Options {
     fun setSendTyping(context: Context, value: Boolean) {
         sendTyping = value
         prefs(context).edit().putBoolean("typing", value).apply()
+    }
+
+    fun setKeyboard(context: Context, style: KeyboardStyle) {
+        keyboard = style
+        prefs(context).edit().putString("bill", style.name).apply()
+    }
+
+    fun setKeySize(context: Context, size: KeySize) {
+        keySize = size
+        prefs(context).edit().putString("billMeret", size.name).apply()
+    }
+
+    fun setKeySound(context: Context, value: Boolean) {
+        keySound = value
+        prefs(context).edit().putBoolean("billHang", value).apply()
+    }
+
+    fun setKeyVibrate(context: Context, value: Boolean) {
+        keyVibrate = value
+        prefs(context).edit().putBoolean("billRezges", value).apply()
+    }
+
+    fun setOnlyCapitals(context: Context, value: Boolean) {
+        onlyCapitals = value
+        prefs(context).edit().putBoolean("billNagy", value).apply()
+    }
+
+    fun usedEmoji(context: Context, emoji: String) {
+        recentEmojis = (listOf(emoji) + (recentEmojis - emoji)).take(16)
+        prefs(context).edit().putString("emojik", recentEmojis.joinToString(" ")).apply()
+    }
+
+    /** Az elküldött szöveg szavai csak ezen a telefonon maradnak. */
+    fun learnWords(context: Context, text: String) {
+        val words = Keys.words(text)
+        if (words.isEmpty()) return
+        val counts = wordCounts.toMutableMap()
+        for (word in words) counts[word] = (counts[word] ?: 0) + 1
+        wordCounts = counts.entries.sortedByDescending { it.value }.take(2000).associate { it.key to it.value }
+        prefs(context).edit()
+            .putString("szavak", wordCounts.entries.joinToString("\n") { "${it.key} ${it.value}" })
+            .apply()
     }
 
     fun setSettingsStyle(context: Context, style: SettingsStyle) {

@@ -1,3 +1,4 @@
+- Saját billentyűzet a csevegésben (Beállítások → Gépelés): két stílus, szóajánlás, gyors mondatok, diktálás, csak nagybetűs mód
 - Látványosabb, háromszínű átmenetek, 18 fajta, és átmenetes bejövő buborék is
 - A teljes képes nézet Mentés gombja feljebb került
 - Családi (csoportos) hang- és videóhívás legfeljebb 4 főre

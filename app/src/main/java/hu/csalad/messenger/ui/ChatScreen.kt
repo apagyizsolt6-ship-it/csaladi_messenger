@@ -1,5 +1,17 @@
 package hu.csalad.messenger.ui
 
+import kotlinx.coroutines.awaitCancellation
+import hu.csalad.messenger.data.Typed
+import hu.csalad.messenger.data.KeyboardStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import android.speech.RecognizerIntent
 import hu.csalad.messenger.call.GroupCalls
 import hu.csalad.messenger.data.NUDGE_TEXT
 import hu.csalad.messenger.service.OnlineWatch
@@ -720,6 +732,9 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
                 )
             }
             Composer(
+                onNudge = if (chatId == FAMILY_CHAT) null else ({
+                    Repo.sendText(chatId, NUDGE_TEXT, null, ::toast)
+                }),
                 isTagged = tag.to.isNotEmpty(),
                 onTag = if (chatId == FAMILY_CHAT) ({ isTagging = !isTagging }) else null,
                 onSchedule = { text, at ->
@@ -945,6 +960,7 @@ fun ChatScreen(me: String, chatId: String, members: List<Member>, onBack: () -> 
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Composer(
     chatId: String,
@@ -958,6 +974,7 @@ private fun Composer(
     onLocation: (Int) -> Unit,
     onSticker: (ByteArray) -> Unit,
     toast: (String) -> Unit,
+    onNudge: (() -> Unit)?,
     replying: Pair<String, String>?,
     editing: Message?,
     onCancel: () -> Unit,
@@ -1001,6 +1018,39 @@ private fun Composer(
     var isScheduling by remember { mutableStateOf(false) }
     var isAskingLocation by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
+    // A mező a kurzor helyét is tudja, ez a saját billentyűzethez kell
+    var field by remember(chatId) { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    val shown = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
+    val ownKeyboard = Options.keyboard != KeyboardStyle.SYSTEM
+    var isKeyboardOpen by rememberSaveable(chatId) { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val taps = remember { MutableInteractionSource() }
+    LaunchedEffect(taps, ownKeyboard) {
+        taps.interactions.collect {
+            if (it is PressInteraction.Release && ownKeyboard) {
+                isKeyboardOpen = true
+                isMenuOpen = false
+            }
+        }
+    }
+    fun typingChanged() {
+        val time = System.currentTimeMillis()
+        if (text.isBlank() && editing == null) {
+            stopTyping()
+        } else if (Options.sendTyping && editing == null && time - sentTypingAt > 4_000) {
+            sentTypingAt = time
+            Repo.setTyping(chatId, true)
+        }
+    }
+    fun sendNow() {
+        if (text.isBlank()) return
+        stopTyping()
+        Options.learnWords(context, text)
+        onText(text.trim())
+        // Szerkesztés után a vázlat tér vissza, azt nem szabad törölni
+        if (editing == null) text = ""
+    }
     var elapsed by remember { mutableLongStateOf(0L) }
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     val recorder = remember { VoiceRecorder(context) }
@@ -1111,6 +1161,24 @@ private fun Composer(
             if (isGranted) "Most már felvehetsz hangüzenetet."
             else "A hangüzenethez engedélyezd a mikrofont."
         )
+    }
+    val dictation = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (heard != null) {
+            val said = if (Options.onlyCapitals) heard.uppercase() else heard
+            val space = if (text.isEmpty() || text.last().isWhitespace()) "" else " "
+            text = (text + space + said).take(4000)
+            typingChanged()
+        }
+    }
+    fun dictate() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hu-HU")
+        runCatching { dictation.launch(intent) }
+            .onFailure { toast("Ezen a telefonon nincs beszédfelismerő.") }
     }
     val location = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -1235,43 +1303,56 @@ private fun Composer(
                 enabled = !isBusy,
                 onClick = { isMenuOpen = !isMenuOpen }
             )
-            TextField(
-                value = text,
-                onValueChange = {
-                    // Az „Enter küld” az új sor jeléből veszi észre a küldést
-                    val isEnter = Options.enterSends && it.length == text.length + 1 &&
-                        it.count { c -> c == '\n' } == text.count { c -> c == '\n' } + 1
-                    if (isEnter) {
-                        if (text.isNotBlank()) {
-                            stopTyping()
-                            onText(text.trim())
-                            if (editing == null) text = ""
+            Box(modifier = Modifier.weight(1f)) {
+            InterceptPlatformTextInput(
+                interceptor = { request, next ->
+                    // Saját billentyűzetnél a telefoné nem jön fel, a kurzor megmarad
+                    if (ownKeyboard) awaitCancellation() else next.startInputMethod(request)
+                }
+            ) {
+                TextField(
+                    value = shown,
+                    onValueChange = { value ->
+                        // Az „Enter küld” az új sor jeléből veszi észre a küldést
+                        val isEnter = Options.enterSends && value.text.length == text.length + 1 &&
+                            value.text.count { c -> c == '\n' } == text.count { c -> c == '\n' } + 1
+                        if (isEnter) {
+                            sendNow()
+                            return@TextField
                         }
-                        return@TextField
-                    }
-                    text = it.take(4000)
-                    val time = System.currentTimeMillis()
-                    if (text.isBlank() && editing == null) {
-                        stopTyping()
-                    } else if (Options.sendTyping && editing == null && time - sentTypingAt > 4_000) {
-                        sentTypingAt = time
-                        Repo.setTyping(chatId, true)
-                    }
-                },
-                placeholder = { Text("Üzenet") },
-                maxLines = 5,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = if (Options.capitalize) KeyboardCapitalization.Sentences
-                    else KeyboardCapitalization.None
-                ),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier.weight(1f)
-            )
+                        val isTyped = value.text != text
+                        field = if (value.text.length > 4000) TextFieldValue(value.text.take(4000), TextRange(4000))
+                        else value
+                        text = field.text
+                        if (isTyped) typingChanged()
+                    },
+                    placeholder = { Text("Üzenet") },
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = if (Options.capitalize) KeyboardCapitalization.Sentences
+                        else KeyboardCapitalization.None
+                    ),
+                    trailingIcon = if (ownKeyboard || !isFocused) null else ({
+                        Text(
+                            "🎹",
+                            modifier = Modifier.clickable {
+                                focus.clearFocus()
+                                Options.setKeyboard(context, KeyboardStyle.CLEAN)
+                                isKeyboardOpen = false
+                            }.padding(8.dp)
+                        )
+                    }),
+                    interactionSource = taps,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { isFocused = it.isFocused }
+                )
+            }
+            }
             if (onTag != null && editing == null) {
                 RoundButton(Icons.Outlined.PushPin, "Kinek fontos?", isFilled = isTagged, onClick = onTag)
             }
@@ -1292,14 +1373,50 @@ private fun Composer(
                     Icons.AutoMirrored.Outlined.Send, "Küldés", isFilled = true,
                     // Hosszan nyomva időzíthető
                     onLongClick = if (editing == null) ({ isScheduling = true }) else null
-                ) {
-                    stopTyping()
-                    onText(text.trim())
-                    // Szerkesztés után a vázlat tér vissza, azt nem szabad törölni
-                    if (editing == null) text = ""
-                }
+                ) { sendNow() }
             }
         }
+    }
+
+    if (ownKeyboard && isKeyboardOpen && !isMenuOpen) {
+        BackHandler { isKeyboardOpen = false }
+        ChatKeyboard(
+            typed = Typed(shown.text, shown.selection.start, shown.selection.end),
+            onTyped = { typed ->
+                val changedText = typed.text != text
+                val limited = typed.text.take(4000)
+                field = TextFieldValue(
+                    limited,
+                    TextRange(typed.start.coerceAtMost(limited.length), typed.end.coerceAtMost(limited.length))
+                )
+                text = limited
+                if (changedText) typingChanged()
+            },
+            actions = KeyboardActions(
+                send = ::sendNow,
+                sticker = { if (!isBusy) isPickingSticker = true },
+                photo = {
+                    if (!isBusy) {
+                        if (hasPermission(context, Manifest.permission.CAMERA)) takePhoto()
+                        else cameraPermission.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                voice = {
+                    if (!isBusy) {
+                        if (hasPermission(context, Manifest.permission.RECORD_AUDIO)) startRecording()
+                        else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                dictate = ::dictate,
+                nudge = onNudge,
+                close = { isKeyboardOpen = false },
+                toSystem = {
+                    focus.clearFocus()
+                    isKeyboardOpen = false
+                    Options.setKeyboard(context, KeyboardStyle.SYSTEM)
+                }
+            )
+        )
     }
 
     if (isScheduling) {

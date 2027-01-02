@@ -127,6 +127,7 @@ fun SettingsScreen(
                 TextSizePicker()
             },
             SettingsEntry("Gépelés és gyorsválaszok", "Enter, emoji, saját mondatok", "⌨️", 0xFF12908E, SettingsGroup.LOOK) {
+                KeyboardSettings()
                 TypingSettings()
             },
             SettingsEntry("Csevegés háttere", "Sima, színes vagy kép", "🖼️", 0xFF2F9E62, SettingsGroup.LOOK) {
